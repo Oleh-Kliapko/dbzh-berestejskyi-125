@@ -122,6 +122,15 @@
   dt { color: var(--muted); font-size: 13px; margin-top: 12px; }
   dt:first-child { margin-top: 0; }
   dd { margin: 2px 0 0; white-space: pre-line; }
+  .contact { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .contact:first-of-type { border-top: 0; padding-top: 0; }
+  .contact .meta { margin-top: 2px; }
+  .call {
+    flex: none; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; white-space: nowrap;
+    background: var(--paid); color: #fff; border-radius: 999px; padding: 10px 14px; font-weight: 600; font-size: 15px;
+  }
+  .call svg { width: 16px; height: 16px; fill: currentColor; }
+  .asof a { color: inherit; }
   footer { text-align: center; font-size: 13px; color: var(--muted); margin-top: 18px; }
   .err { color: #b3261e; }
   .hidden { display: none; }
@@ -142,7 +151,7 @@
       </div>
       <button class="refresh" id="refresh" type="button">Оновити</button>
     </div>
-    <p>Внесли кошти пізніше? Ви з'явитеся тут, щойно відповідальні внесуть оплату до реєстру. Писати в чат «де мій внесок» не потрібно. Якщо за добу вас немає, зверніться до відповідальних (контакти внизу).</p>
+    <p>Внесли кошти пізніше? Ви з'явитеся тут, щойно відповідальні внесуть оплату до реєстру. Писати в чат «де мій внесок» не потрібно. Якщо за добу вас немає, зверніться до відповідальних (<a href="#contacts">контакти внизу</a>).</p>
     <p class="hidden err" id="loadErr"></p>
   </section>
 
@@ -184,6 +193,11 @@
       <dt>Відповідальні</dt><dd id="responsible"></dd>
       <dt>Гарантія</dt><dd id="refund"></dd>
     </dl>
+  </section>
+
+  <section class="card" id="contacts">
+    <h2>Контакти</h2>
+    <div id="contactList"></div>
   </section>
 
   <footer>
@@ -351,6 +365,30 @@
     }
     if (scroll) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
+
+  function renderContacts() {
+    var list = (window.SITE_CONFIG && window.SITE_CONFIG.contacts) || [];
+    var box = $('contactList');
+    if (!list.length) { $('contacts').classList.add('hidden'); return; }
+    list.forEach(function (c) {
+      var row = el('div', 'contact');
+      var who = el('div');
+      who.appendChild(el('div', 'apt', c.name));
+      if (c.apt) who.appendChild(el('div', 'meta', 'квартира ' + c.apt));
+      row.appendChild(who);
+      var digits = String(c.phone || '').replace(/\D/g, '');
+      if (digits) {
+        var a = el('a', 'call num');
+        a.href = 'tel:' + (digits.charAt(0) === '0' ? '+38' + digits : '+' + digits);
+        a.setAttribute('aria-label', 'Подзвонити: ' + c.name + ', ' + c.phone);
+        a.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z"/></svg>';
+        a.appendChild(document.createTextNode(c.phone));
+        row.appendChild(a);
+      }
+      box.appendChild(row);
+    });
+  }
+  renderContacts();
 
   $('grid').addEventListener('click', function (e) {
     var t = e.target.closest('.tile');
