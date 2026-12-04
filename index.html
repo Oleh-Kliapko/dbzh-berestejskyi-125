@@ -282,7 +282,9 @@
     $('collected').textContent = money(t.collected);
     $('paidCount').textContent = 'від ' + apts(t.paidCount);
     $('forecast').textContent = money(t.forecast);
-    $('forecastCount').textContent = 'обіцяють ще ' + apts(t.plannedCount);
+    var topUps = data.apartments.filter(function (a) { return a.status === 'paid' && a.plan; }).length;
+    $('forecastCount').textContent = 'обіцяють ще ' + apts(t.plannedCount) +
+      (topUps ? ' і ' + topUps + ' ' + plural(topUps, 'доплата', 'доплати', 'доплат') : '');
     $('total').textContent = money(t.collected + t.forecast);
 
     var total = t.totalApts || data.apartments.length;
@@ -329,6 +331,7 @@
       if (a.name) li.appendChild(el('div', 'who', a.name));
       var meta = el('div', 'meta num', [a.phone, a.date].filter(Boolean).join(' · '));
       if (a.method) meta.appendChild(el('span', 'tag', a.method));
+      if (a.plan) meta.appendChild(el('span', 'tag', '+' + money(a.plan) + ' згодом'));
       li.appendChild(meta);
       ul.appendChild(li);
     });
@@ -355,6 +358,7 @@
     if (a.status === 'paid') {
       box.appendChild(el('b', null, '✓ Кв. ' + a.apt + ': внесок ' + money(a.amount) + ' отримано'));
       box.appendChild(el('div', 'meta num', [a.name, a.date, a.method].filter(Boolean).join(' · ')));
+      if (a.plan) box.appendChild(el('div', 'meta num', 'Ще планують доплатити ' + money(a.plan) + '.'));
     } else if (a.status === 'planned') {
       box.appendChild(el('b', null, 'Кв. ' + a.apt + ': обіцяли внести ' + money(a.plan)));
       box.appendChild(el('div', 'meta', a.planDate ? 'Орієнтовно ' + a.planDate + '.' : 'Оплати в реєстрі ще немає.'));

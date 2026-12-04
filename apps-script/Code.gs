@@ -80,7 +80,7 @@ function buildData_() {
     if (amount !== null) {
       const date = raw[i][col.date];
       if (date instanceof Date && (!latestPayment || date > latestPayment)) latestPayment = date;
-      apartments.push({
+      const item = {
         apt: apt,
         status: 'paid',
         name: text[i][col.name].trim(),
@@ -88,7 +88,14 @@ function buildData_() {
         amount: amount,
         date: date instanceof Date ? Utilities.formatDate(date, tz, 'dd.MM.yyyy') : String(text[i][col.date]).trim(),
         method: paymentMethod_(note),
-      });
+      };
+      // Частково оплатили і ще доплатять: сума з «Планових оплат» іде в прогноз,
+      // але квартира рахується один раз — серед тих, хто вніс
+      if (plan !== null) {
+        item.plan = plan;
+        forecast += plan;
+      }
+      apartments.push(item);
       collected += amount;
       paidCount++;
     } else if (plan !== null) {
@@ -99,7 +106,7 @@ function buildData_() {
         planDate: note instanceof Date ? Utilities.formatDate(note, tz, 'dd.MM') : '',
       });
       forecast += plan;
-      plannedCount++;
+      plannedCount++; // квартири, які ще нічого не внесли
     } else {
       apartments.push({ apt: apt, status: 'none' });
     }
