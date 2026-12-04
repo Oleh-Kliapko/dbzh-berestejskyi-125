@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#f5f3ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151613" media="(prefers-color-scheme: dark)">
+<title>Збір на ДБЖ — Берестейський, 125</title>
+<meta name="description" content="Скільки зібрано на резервне живлення насосів опалення будинку. Знайдіть свою квартиру.">
+<meta property="og:title" content="Збір на ДБЖ для насосів опалення — Берестейський, 125">
+<meta property="og:description" content="Скільки зібрано, хто вже вніс, перевірте свою квартиру.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f7d4f'/%3E%3Cpath d='M18 4 8 18h7l-2 10 11-15h-7z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f5f3ee;
+    --card: #ffffff;
+    --text: #1c1d1a;
+    --muted: #6b6a64;
+    --line: #e4e1d8;
+    --paid: #2f7d4f;
+    --paid-soft: #e3f1e8;
+    --plan: #d8950f;
+    --plan-soft: #fbefd5;
+    --none: #e6e3db;
+    --none-text: #8a887f;
+    --notice: #fff7e0;
+    --notice-line: #f0d98c;
+    --radius: 16px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151613;
+      --card: #1f201c;
+      --text: #f0efe9;
+      --muted: #a3a198;
+      --line: #33342e;
+      --paid: #4fb67a;
+      --paid-soft: #1d3326;
+      --plan: #e8a93a;
+      --plan-soft: #3a2f17;
+      --none: #2c2d28;
+      --none-text: #8d8b82;
+      --notice: #2e2914;
+      --notice-line: #5e5121;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 20px 16px 40px; }
+  header .addr { margin: 0; color: var(--muted); font-size: 14px; }
+  h1 { margin: 4px 0 16px; font-size: 26px; line-height: 1.2; letter-spacing: -0.01em; }
+  h2 { margin: 0 0 12px; font-size: 19px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  .asof { background: var(--notice); border-color: var(--notice-line); }
+  .asof-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .asof strong { font-size: 17px; display: block; }
+  .asof p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+  .refresh { flex: none; border: 1px solid var(--notice-line); background: var(--card); color: var(--text); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+  .refresh[disabled] { opacity: .6; }
+
+  .big { font-size: 40px; font-weight: 700; line-height: 1.05; letter-spacing: -0.02em; }
+  .big small { font-size: 20px; font-weight: 600; }
+  .sub { color: var(--muted); margin-top: 4px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .stat { background: var(--bg); border-radius: 12px; padding: 10px 12px; }
+  .stat b { display: block; font-size: 19px; }
+  .stat span { font-size: 13px; color: var(--muted); }
+  .bar { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: var(--none); margin: 16px 0 8px; }
+  .bar i { display: block; height: 100%; }
+  .bar .p { background: var(--paid); }
+  .bar .f { background: var(--plan); }
+  .bar-caption { font-size: 14px; color: var(--muted); }
+
+  .search { display: flex; gap: 8px; }
+  .search input {
+    flex: 1; min-width: 0; font: inherit; font-size: 18px; padding: 12px 14px;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text);
+  }
+  .search input:focus { outline: 2px solid var(--paid); outline-offset: 1px; }
+  .result { margin-top: 12px; border-radius: 12px; padding: 12px 14px; font-size: 15px; display: none; }
+  .result.show { display: block; }
+  .result.paid { background: var(--paid-soft); }
+  .result.planned { background: var(--plan-soft); }
+  .result.none { background: var(--bg); }
+  .result b { font-size: 16px; }
+  .result .meta { color: var(--muted); font-size: 14px; margin-top: 2px; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); margin: 14px 0 10px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+  .grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+  @media (min-width: 600px) { .grid { grid-template-columns: repeat(20, 1fr); } }
+  .tile {
+    aspect-ratio: 1; border: 0; border-radius: 7px; padding: 0; cursor: pointer;
+    font: 600 11px/1 system-ui, -apple-system, sans-serif; font-variant-numeric: tabular-nums;
+    background: var(--none); color: var(--none-text);
+  }
+  .tile.paid { background: var(--paid); color: #fff; }
+  .tile.planned { background: var(--plan); color: #fff; }
+  .tile.sel { outline: 3px solid var(--text); outline-offset: 1px; }
+
+  .list { list-style: none; margin: 0; padding: 0; }
+  .list li { padding: 12px 0; border-top: 1px solid var(--line); }
+  .list li:first-child { border-top: 0; padding-top: 0; }
+  .row1 { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+  .apt { font-weight: 700; }
+  .amt { font-weight: 700; white-space: nowrap; }
+  .who { margin-top: 2px; }
+  .meta { color: var(--muted); font-size: 14px; }
+  .tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); margin-left: 4px; }
+
+  dl { margin: 0; }
+  dt { color: var(--muted); font-size: 13px; margin-top: 12px; }
+  dt:first-child { margin-top: 0; }
+  dd { margin: 2px 0 0; white-space: pre-line; }
+  footer { text-align: center; font-size: 13px; color: var(--muted); margin-top: 18px; }
+  .err { color: #b3261e; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="addr" id="addr">пр. Берестейський, 125</p>
+    <h1>Збір на ДБЖ для насосів опалення</h1>
+  </header>
+
+  <section class="card asof" aria-live="polite">
+    <div class="asof-row">
+      <div>
+        <span class="meta">Дані станом на</span>
+        <strong class="num" id="asof">…</strong>
+      </div>
+      <button class="refresh" id="refresh" type="button">Оновити</button>
+    </div>
+    <p>Внесли кошти пізніше? Ви з'явитеся тут, щойно відповідальні внесуть оплату до реєстру. Писати в чат «де мій внесок» не потрібно. Якщо за добу вас немає, зверніться до відповідальних (контакти внизу).</p>
+    <p class="hidden err" id="loadErr"></p>
+  </section>
+
+  <section class="card">
+    <div class="meta">Зібрано</div>
+    <div class="big num" id="collected">—</div>
+    <div class="sub num" id="paidCount"></div>
+    <div class="stats">
+      <div class="stat"><b class="num" id="forecast">—</b><span id="forecastCount">обіцяно ще</span></div>
+      <div class="stat"><b class="num" id="total">—</b><span>разом з обіцяними</span></div>
+    </div>
+    <div class="bar" aria-hidden="true"><i class="p" id="barPaid"></i><i class="f" id="barPlan"></i></div>
+    <div class="bar-caption num" id="barCaption"></div>
+  </section>
+
+  <section class="card">
+    <h2>Знайдіть свою квартиру</h2>
+    <form class="search" id="searchForm" autocomplete="off">
+      <input id="q" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="Номер квартири" aria-label="Номер квартири">
+    </form>
+    <div class="result" id="result" aria-live="polite"></div>
+    <div class="legend">
+      <span style="--c: var(--paid)">Внесли</span>
+      <span style="--c: var(--plan)">Обіцяли внести</span>
+      <span style="--c: var(--none)">Немає в реєстрі</span>
+    </div>
+    <div class="grid" id="grid" role="list"></div>
+  </section>
+
+  <section class="card">
+    <h2 id="paidTitle">Внесли</h2>
+    <ul class="list" id="paidList"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Про збір</h2>
+    <dl>
+      <dt>Мета</dt><dd id="goal"></dd>
+      <dt>Відповідальні</dt><dd id="responsible"></dd>
+      <dt>Гарантія</dt><dd id="refund"></dd>
+    </dl>
+  </section>
+
+  <footer>
+    Сайт бере дані з реєстру автоматично. Номери телефонів частково приховано.
+  </footer>
+</div>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  'use strict';
+  var DATA_URL = (window.SITE_CONFIG && window.SITE_CONFIG.dataUrl) || '';
+  var AUTO_REFRESH_MS = 2 * 60 * 1000;
+  var fmt = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 0 });
+  var byApt = {};
+  var data = null;
+  var selected = null;
+
+  function $(id) { return document.getElementById(id); }
+  function money(n) { return fmt.format(n) + ' грн'; }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function plural(n, one, few, many) {
+    var m10 = n % 10, m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return one;
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+    return many;
+  }
+  function apts(n) { return n + ' ' + plural(n, 'квартира', 'квартири', 'квартир'); }
+
+  function getJson(url) {
+    var sep = url.indexOf('?') >= 0 ? '&' : '?';
+    return fetch(url + sep + 't=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+
+  function load() {
+    var btn = $('refresh');
+    btn.disabled = true;
+    btn.textContent = 'Оновлюю…';
+    var live = DATA_URL ? getJson(DATA_URL) : Promise.reject(new Error('no live url'));
+    return live.then(function (d) { return { d: d, live: true }; })
+      .catch(function (e) {
+        return getJson('data.json').then(function (d) { return { d: d, live: false, liveError: DATA_URL ? e : null }; });
+      })
+      .then(function (res) {
+        data = res.d;
+        render();
+        var err = $('loadErr');
+        if (res.liveError) {
+          err.textContent = 'Не вдалося отримати свіжі дані, показано збережену копію.';
+          err.classList.remove('hidden');
+        } else {
+          err.classList.add('hidden');
+        }
+      })
+      .catch(function () {
+        var err = $('loadErr');
+        err.textContent = 'Не вдалося завантажити дані. Спробуйте оновити сторінку.';
+        err.classList.remove('hidden');
+      })
+      .then(function () {
+        btn.disabled = false;
+        btn.textContent = 'Оновити';
+      });
+  }
+
+  function render() {
+    var t = data.totals;
+    var info = data.info || {};
+    byApt = {};
+    data.apartments.forEach(function (a) { byApt[String(a.apt)] = a; });
+
+    $('asof').textContent = data.asOf || '—';
+    if (info.address) $('addr').textContent = info.address;
+    $('collected').textContent = money(t.collected);
+    $('paidCount').textContent = 'від ' + apts(t.paidCount);
+    $('forecast').textContent = money(t.forecast);
+    $('forecastCount').textContent = 'обіцяють ще ' + apts(t.plannedCount);
+    $('total').textContent = money(t.collected + t.forecast);
+
+    var total = t.totalApts || data.apartments.length;
+    var part = t.paidCount + t.plannedCount;
+    $('barPaid').style.width = (t.paidCount / total * 100) + '%';
+    $('barPlan').style.width = (t.plannedCount / total * 100) + '%';
+    $('barCaption').textContent = 'Беруть участь ' + part + ' з ' + total + ' квартир (' +
+      Math.round(part / total * 100) + '%): внесли ' + t.paidCount + ', обіцяли ' + t.plannedCount + '.';
+
+    $('goal').textContent = info.goal || '';
+    $('responsible').textContent = info.responsible || '';
+    $('refund').textContent = info.refund || '';
+
+    renderGrid();
+    renderList();
+    if (selected) showApt(selected, false);
+  }
+
+  function renderGrid() {
+    var grid = $('grid');
+    grid.textContent = '';
+    data.apartments.forEach(function (a) {
+      var b = el('button', 'tile ' + a.status, String(a.apt));
+      b.type = 'button';
+      b.setAttribute('role', 'listitem');
+      b.dataset.apt = a.apt;
+      b.setAttribute('aria-label', 'Квартира ' + a.apt + ': ' +
+        (a.status === 'paid' ? 'внесли' : a.status === 'planned' ? 'обіцяли внести' : 'немає в реєстрі'));
+      grid.appendChild(b);
+    });
+  }
+
+  function renderList() {
+    var paid = data.apartments.filter(function (a) { return a.status === 'paid'; });
+    $('paidTitle').textContent = 'Внесли: ' + apts(paid.length);
+    var ul = $('paidList');
+    ul.textContent = '';
+    paid.forEach(function (a) {
+      var li = el('li');
+      var r1 = el('div', 'row1');
+      r1.appendChild(el('span', 'apt', 'кв. ' + a.apt));
+      r1.appendChild(el('span', 'amt num', money(a.amount)));
+      li.appendChild(r1);
+      if (a.name) li.appendChild(el('div', 'who', a.name));
+      var meta = el('div', 'meta num', [a.phone, a.date].filter(Boolean).join(' · '));
+      if (a.method) meta.appendChild(el('span', 'tag', a.method));
+      li.appendChild(meta);
+      ul.appendChild(li);
+    });
+  }
+
+  function showApt(apt, scroll) {
+    var box = $('result');
+    var a = byApt[String(apt)];
+    var prev = document.querySelector('.tile.sel');
+    if (prev) prev.classList.remove('sel');
+    box.textContent = '';
+    box.className = 'result show';
+    if (!a) {
+      box.classList.add('none');
+      box.appendChild(el('b', null, 'Квартири № ' + apt + ' немає в списку'));
+      box.appendChild(el('div', 'meta', 'Перевірте номер.'));
+      selected = null;
+      return;
+    }
+    selected = String(apt);
+    var tile = document.querySelector('.tile[data-apt="' + CSS.escape(String(apt)) + '"]');
+    if (tile) tile.classList.add('sel');
+    box.classList.add(a.status);
+    if (a.status === 'paid') {
+      box.appendChild(el('b', null, '✓ Кв. ' + a.apt + ': внесок ' + money(a.amount) + ' отримано'));
+      box.appendChild(el('div', 'meta num', [a.name, a.date, a.method].filter(Boolean).join(' · ')));
+    } else if (a.status === 'planned') {
+      box.appendChild(el('b', null, 'Кв. ' + a.apt + ': обіцяли внести ' + money(a.plan)));
+      box.appendChild(el('div', 'meta', a.planDate ? 'Орієнтовно ' + a.planDate + '.' : 'Оплати в реєстрі ще немає.'));
+    } else {
+      box.appendChild(el('b', null, 'Кв. ' + a.apt + ': внеску в реєстрі поки немає'));
+      box.appendChild(el('div', 'meta', 'Якщо ви здали кошти після ' + (data.asOf || 'останнього оновлення') +
+        ', все гаразд: їх ще не внесли до реєстру.'));
+    }
+    if (scroll) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  $('grid').addEventListener('click', function (e) {
+    var t = e.target.closest('.tile');
+    if (!t) return;
+    $('q').value = t.dataset.apt;
+    showApt(t.dataset.apt, true);
+  });
+  $('q').addEventListener('input', function () {
+    var v = this.value.replace(/\D/g, '');
+    if (v !== this.value) this.value = v;
+    if (v) showApt(v, false);
+    else { $('result').className = 'result'; selected = null; var p = document.querySelector('.tile.sel'); if (p) p.classList.remove('sel'); }
+  });
+  $('searchForm').addEventListener('submit', function (e) { e.preventDefault(); $('q').blur(); });
+  $('refresh').addEventListener('click', load);
+  setInterval(function () { if (!document.hidden) load(); }, AUTO_REFRESH_MS);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && data) load(); });
+
+  load();
+})();
+</script>
+</body>
+</html>

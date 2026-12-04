@@ -1,0 +1,171 @@
+/**
+ * Дані для сайту збору на ДБЖ (пр. Берестейський, 125).
+ *
+ * Скрипт читає аркуш «Відомість» і віддає JSON для сайту.
+ * Телефони маскуються ТУТ, на боці Google: повні номери в браузер не потрапляють.
+ * Імена тих, хто ще не вніс і не запланував внесок, на сайт не передаються.
+ *
+ * onEdit автоматично ставить поточний час у клітинку праворуч від «Дані станом на».
+ */
+
+const SHEET_NAME = 'Відомість';
+const STAMP_LABEL = 'Дані станом на';
+const CACHE_KEY = 'site-data';
+const CACHE_SECONDS = 60;
+
+// Підписи шапки таблиці (рядок з «№ кв.»)
+const COLS = {
+  apt: '№ кв.',
+  name: 'ПІБ платника',
+  phone: 'Контактний телефон',
+  amount: 'Сума внеску, грн',
+  date: 'Дата внесення',
+  note: 'Примітки',
+  plan: 'Планові оплати',
+};
+
+// Підписи в шапці аркуша, значення стоїть праворуч
+const INFO = {
+  address: 'Адреса будинку',
+  goal: 'Ціль збору',
+  responsible: 'Відповідальна особа',
+  refund: 'Умова повернення',
+  totalApts: 'ВСЬОГО квартир в будинку',
+};
+
+function doGet() {
+  const cache = CacheService.getScriptCache();
+  let json = cache.get(CACHE_KEY);
+  if (!json) {
+    json = JSON.stringify(buildData_());
+    cache.put(CACHE_KEY, json, CACHE_SECONDS);
+  }
+  return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
+}
+
+function onEdit(e) {
+  const sheet = e.range.getSheet();
+  if (sheet.getName() !== SHEET_NAME) return;
+  const stamp = stampCell_(sheet);
+  if (stamp && !(e.range.getRow() === stamp.getRow() && e.range.getColumn() === stamp.getColumn())) {
+    stamp.setValue(new Date());
+  }
+  CacheService.getScriptCache().remove(CACHE_KEY);
+}
+
+function buildData_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_NAME);
+  const tz = ss.getSpreadsheetTimeZone();
+  const range = sheet.getDataRange();
+  const raw = range.getValues();
+  const text = range.getDisplayValues();
+
+  const headerRow = text.findIndex(row => row.some(c => c.trim() === COLS.apt));
+  if (headerRow < 0) throw new Error('Не знайдено шапку таблиці зі стовпцем «' + COLS.apt + '»');
+  const head = text[headerRow].map(c => c.trim());
+  const col = {};
+  Object.keys(COLS).forEach(k => (col[k] = head.indexOf(COLS[k])));
+
+  const apartments = [];
+  let collected = 0, paidCount = 0, forecast = 0, plannedCount = 0, latestPayment = null;
+
+  for (let i = headerRow + 1; i < raw.length; i++) {
+    const apt = text[i][col.apt].trim();
+    if (!apt) continue;
+    const amount = num_(raw[i][col.amount]);
+    const plan = col.plan >= 0 ? num_(raw[i][col.plan]) : null;
+    const note = col.note >= 0 ? raw[i][col.note] : '';
+
+    if (amount !== null) {
+      const date = raw[i][col.date];
+      if (date instanceof Date && (!latestPayment || date > latestPayment)) latestPayment = date;
+      apartments.push({
+        apt: apt,
+        status: 'paid',
+        name: text[i][col.name].trim(),
+        phone: maskPhone_(text[i][col.phone]),
+        amount: amount,
+        date: date instanceof Date ? Utilities.formatDate(date, tz, 'dd.MM.yyyy') : String(text[i][col.date]).trim(),
+        method: paymentMethod_(note),
+      });
+      collected += amount;
+      paidCount++;
+    } else if (plan !== null) {
+      apartments.push({
+        apt: apt,
+        status: 'planned',
+        plan: plan,
+        planDate: note instanceof Date ? Utilities.formatDate(note, tz, 'dd.MM') : '',
+      });
+      forecast += plan;
+      plannedCount++;
+    } else {
+      apartments.push({ apt: apt, status: 'none' });
+    }
+  }
+
+  const stamp = stampCell_(sheet);
+  const stampValue = stamp ? stamp.getValue() : null;
+  const asOf = stampValue instanceof Date ? stampValue : latestPayment;
+  const totalApts = num_(infoValue_(text, raw, INFO.totalApts, true)) || apartments.length;
+
+  return {
+    asOf: asOf ? Utilities.formatDate(asOf, tz, "dd.MM.yyyy HH:mm") : '',
+    generatedAt: Utilities.formatDate(new Date(), tz, "dd.MM.yyyy HH:mm"),
+    info: {
+      address: infoValue_(text, raw, INFO.address),
+      goal: infoValue_(text, raw, INFO.goal),
+      responsible: infoValue_(text, raw, INFO.responsible),
+      refund: infoValue_(text, raw, INFO.refund),
+    },
+    totals: {
+      collected: collected,
+      paidCount: paidCount,
+      forecast: forecast,
+      plannedCount: plannedCount,
+      totalApts: totalApts,
+    },
+    apartments: apartments,
+  };
+}
+
+// «067 123 45 67» → «067 123 •• ••» (видно лише перші 6 цифр)
+function maskPhone_(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+  if (digits.length < 6) return '';
+  return digits.slice(0, 3) + ' ' + digits.slice(3, 6) + ' •• ••';
+}
+
+// На сайт іде лише спосіб оплати, а не довільний текст примітки
+function paymentMethod_(note) {
+  const s = String(note || '').toLowerCase();
+  if (s.indexOf('безгот') >= 0 || s.indexOf('картк') >= 0) return 'безготівка';
+  if (s.indexOf('розписк') >= 0) return 'розписка';
+  return '';
+}
+
+function num_(v) {
+  if (typeof v === 'number' && !isNaN(v)) return v;
+  const s = String(v || '').replace(/[\s ]/g, '').replace(',', '.');
+  return s !== '' && !isNaN(Number(s)) ? Number(s) : null;
+}
+
+function infoValue_(text, raw, label, wantRaw) {
+  for (let r = 0; r < text.length; r++) {
+    const c = text[r].findIndex(x => x.trim() === label);
+    if (c < 0) continue;
+    for (let j = c + 1; j < text[r].length; j++) {
+      if (text[r][j].trim()) return wantRaw ? raw[r][j] : text[r][j].trim();
+    }
+  }
+  return wantRaw ? null : '';
+}
+
+function stampCell_(sheet) {
+  const found = sheet.createTextFinder(STAMP_LABEL).matchEntireCell(true).findNext();
+  if (!found) return null;
+  const merged = found.getMergedRanges();
+  const lastCol = merged.length ? merged[0].getLastColumn() : found.getColumn();
+  return sheet.getRange(found.getRow(), lastCol + 1);
+}
