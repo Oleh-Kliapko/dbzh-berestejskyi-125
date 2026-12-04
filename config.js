@@ -1,7 +1,7 @@
 window.SITE_CONFIG = {
   // Посилання на веб-застосунок Google Apps Script (див. README).
   // Поки воно порожнє, сайт показує знімок даних з data.json.
-  dataUrl: '',
+  dataUrl: 'https://script.google.com/macros/s/AKfycbwzdTRp6cQCEb-S37KgKNVNj6O-XZafb_RjkgG6RQNUR21rQBngQ4cZlQwVSXbYgm4B/exec',
 
   // Контакти відповідальних, показуються внизу сторінки
   contacts: [
