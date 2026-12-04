@@ -132,7 +132,8 @@ function buildData_() {
 
 // «067 123 45 67» → «067 123 •• ••» (видно лише перші 6 цифр)
 function maskPhone_(value) {
-  const digits = String(value || '').replace(/\D/g, '');
+  let digits = String(value || '').replace(/\D/g, '');
+  if (digits.length === 12 && digits.indexOf('380') === 0) digits = digits.slice(2); // +380… → 0…
   if (digits.length < 6) return '';
   return digits.slice(0, 3) + ' ' + digits.slice(3, 6) + ' •• ••';
 }
