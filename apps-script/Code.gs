@@ -77,7 +77,7 @@ function buildData_() {
     const plan = col.plan >= 0 ? num_(raw[i][col.plan]) : null;
     const note = col.note >= 0 ? raw[i][col.note] : '';
 
-    if (amount !== null) {
+    if (amount !== null && amount > 0) { // 0 = «Відсутнє рішення», це не внесок
       const date = raw[i][col.date];
       if (date instanceof Date && (!latestPayment || date > latestPayment)) latestPayment = date;
       const item = {
