@@ -24,6 +24,9 @@
     --plan-soft: #fbefd5;
     --none: #e6e3db;
     --none-text: #8a887f;
+    --refused: #b3261e;
+    --refused-soft: #fbe4e1;
+    --refused-x: rgba(179, 38, 30, .45);
     --notice: #fff7e0;
     --notice-line: #f0d98c;
     --radius: 16px;
@@ -41,6 +44,9 @@
       --plan-soft: #3a2f17;
       --none: #2c2d28;
       --none-text: #8d8b82;
+      --refused: #f28b82;
+      --refused-soft: #3b201d;
+      --refused-x: rgba(242, 139, 130, .6);
       --notice: #2e2914;
       --notice-line: #5e5121;
     }
@@ -92,6 +98,7 @@
   .result.paid { background: var(--paid-soft); }
   .result.planned { background: var(--plan-soft); }
   .result.none { background: var(--bg); }
+  .result.refused { background: var(--refused-soft); }
   .result b { font-size: 16px; }
   .result .meta { color: var(--muted); font-size: 14px; margin-top: 2px; }
 
@@ -106,8 +113,32 @@
   }
   .tile.paid { background: var(--paid); color: #fff; }
   .tile.planned { background: var(--plan); color: #fff; }
+  /* Відмова: червоний хрест поверх блідо-червоної клітинки, номер лишається видно */
+  .tile.refused, .legend .lg-refused::before {
+    background:
+      linear-gradient(45deg, transparent calc(50% - 1.5px), var(--refused-x) calc(50% - 1.5px), var(--refused-x) calc(50% + 1.5px), transparent calc(50% + 1.5px)),
+      linear-gradient(-45deg, transparent calc(50% - 1.5px), var(--refused-x) calc(50% - 1.5px), var(--refused-x) calc(50% + 1.5px), transparent calc(50% + 1.5px)),
+      var(--refused-soft);
+  }
+  .tile.refused { color: var(--refused); text-shadow: 0 0 3px var(--refused-soft), 0 0 3px var(--refused-soft), 0 0 2px var(--refused-soft); }
   .tile.sel { outline: 3px solid var(--text); outline-offset: 1px; }
 
+  .acc > summary {
+    list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .acc > summary::-webkit-details-marker { display: none; }
+  .acc > summary h2 { margin: 0; }
+  .acc > summary::after {
+    content: ""; flex: none; width: 10px; height: 10px; margin-right: 4px;
+    border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
+    transform: rotate(45deg) translateY(-3px); transition: transform .2s;
+  }
+  .acc[open] > summary::after { transform: rotate(-135deg) translateY(-3px); }
+  .acc > summary:focus-visible { outline: 2px solid var(--paid); outline-offset: 4px; border-radius: 6px; }
+  .acc-hint { font-size: 14px; color: var(--muted); font-weight: 400; margin-left: auto; }
+  .acc[open] .acc-hint { display: none; }
+  .acc > .list { margin-top: 14px; }
   .list { list-style: none; margin: 0; padding: 0; }
   .list li { padding: 12px 0; border-top: 1px solid var(--line); }
   .list li:first-child { border-top: 0; padding-top: 0; }
@@ -177,13 +208,16 @@
       <span style="--c: var(--paid)">Внесли</span>
       <span style="--c: var(--plan)">Обіцяли внести</span>
       <span style="--c: var(--none)">Немає в реєстрі</span>
+      <span class="lg-refused">Відмовились</span>
     </div>
     <div class="grid" id="grid" role="list"></div>
   </section>
 
   <section class="card">
-    <h2 id="paidTitle">Внесли</h2>
-    <ul class="list" id="paidList"></ul>
+    <details class="acc" id="paidAcc">
+      <summary><h2 id="paidTitle">Внесли</h2><span class="acc-hint">показати</span></summary>
+      <ul class="list" id="paidList"></ul>
+    </details>
   </section>
 
   <section class="card">
@@ -291,8 +325,10 @@
     var part = t.paidCount + t.plannedCount;
     $('barPaid').style.width = (t.paidCount / total * 100) + '%';
     $('barPlan').style.width = (t.plannedCount / total * 100) + '%';
+    var refused = data.apartments.filter(function (a) { return a.status === 'refused'; }).length;
     $('barCaption').textContent = 'Беруть участь ' + part + ' з ' + total + ' квартир (' +
-      Math.round(part / total * 100) + '%): внесли ' + t.paidCount + ', обіцяли ' + t.plannedCount + '.';
+      Math.round(part / total * 100) + '%): внесли ' + t.paidCount + ', обіцяли ' + t.plannedCount + '.' +
+      (refused ? ' Відмовились: ' + refused + '.' : '');
 
     $('goal').textContent = info.goal || '';
     $('responsible').textContent = info.responsible || '';
@@ -312,7 +348,8 @@
       b.setAttribute('role', 'listitem');
       b.dataset.apt = a.apt;
       b.setAttribute('aria-label', 'Квартира ' + a.apt + ': ' +
-        (a.status === 'paid' ? 'внесли' : a.status === 'planned' ? 'обіцяли внести' : 'немає в реєстрі'));
+        (a.status === 'paid' ? 'внесли' : a.status === 'planned' ? 'обіцяли внести' :
+          a.status === 'refused' ? 'відмовились' : 'немає в реєстрі'));
       grid.appendChild(b);
     });
   }
@@ -362,6 +399,9 @@
     } else if (a.status === 'planned') {
       box.appendChild(el('b', null, 'Кв. ' + a.apt + ': обіцяли внести ' + money(a.plan)));
       box.appendChild(el('div', 'meta', a.planDate ? 'Орієнтовно ' + a.planDate + '.' : 'Оплати в реєстрі ще немає.'));
+    } else if (a.status === 'refused') {
+      box.appendChild(el('b', null, '✕ Кв. ' + a.apt + ': від участі відмовились'));
+      box.appendChild(el('div', 'meta', 'Передумали? Долучитися ще не пізно: зверніться до відповідальних (контакти внизу).'));
     } else {
       box.appendChild(el('b', null, 'Кв. ' + a.apt + ': внеску в реєстрі поки немає'));
       box.appendChild(el('div', 'meta', 'Якщо ви здали кошти після ' + (data.asOf || 'останнього оновлення') +

@@ -4,6 +4,8 @@
  * Скрипт читає аркуш «Відомість» і віддає JSON для сайту.
  * Телефони маскуються ТУТ, на боці Google: повні номери в браузер не потрапляють.
  * Імена тих, хто ще не вніс і не запланував внесок, на сайт не передаються.
+ * Якщо в «Примітках» є слово «відмова», квартира позначається як «відмовились»
+ * (лише номер, без імені й тексту примітки).
  *
  * onEdit автоматично ставить поточний час у клітинку праворуч від «Дані станом на».
  */
@@ -68,7 +70,7 @@ function buildData_() {
   Object.keys(COLS).forEach(k => (col[k] = head.indexOf(COLS[k])));
 
   const apartments = [];
-  let collected = 0, paidCount = 0, forecast = 0, plannedCount = 0, latestPayment = null;
+  let collected = 0, paidCount = 0, forecast = 0, plannedCount = 0, refusedCount = 0, latestPayment = null;
 
   for (let i = headerRow + 1; i < raw.length; i++) {
     const apt = text[i][col.apt].trim();
@@ -76,6 +78,7 @@ function buildData_() {
     const amount = num_(raw[i][col.amount]);
     const plan = col.plan >= 0 ? num_(raw[i][col.plan]) : null;
     const note = col.note >= 0 ? raw[i][col.note] : '';
+    const noteText = col.note >= 0 ? text[i][col.note] : '';
 
     if (amount !== null && amount > 0) { // 0 = «Відсутнє рішення», це не внесок
       const date = raw[i][col.date];
@@ -107,6 +110,9 @@ function buildData_() {
       });
       forecast += plan;
       plannedCount++; // квартири, які ще нічого не внесли
+    } else if (isRefusal_(noteText)) {
+      apartments.push({ apt: apt, status: 'refused' });
+      refusedCount++;
     } else {
       apartments.push({ apt: apt, status: 'none' });
     }
@@ -131,6 +137,7 @@ function buildData_() {
       paidCount: paidCount,
       forecast: forecast,
       plannedCount: plannedCount,
+      refusedCount: refusedCount,
       totalApts: totalApts,
     },
     apartments: apartments,
@@ -151,6 +158,11 @@ function paymentMethod_(note) {
   if (s.indexOf('безгот') >= 0 || s.indexOf('картк') >= 0) return 'безготівка';
   if (s.indexOf('розписк') >= 0) return 'розписка';
   return '';
+}
+
+// «відмова», «Відмова від власників», «відмовились» тощо
+function isRefusal_(note) {
+  return String(note || '').toLowerCase().indexOf('відмов') >= 0;
 }
 
 function num_(v) {
