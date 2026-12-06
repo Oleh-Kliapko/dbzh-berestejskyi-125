@@ -87,6 +87,19 @@
   .bar .f { background: var(--plan); }
   .bar-caption { font-size: 14px; color: var(--muted); }
 
+  .ent-note { margin: -6px 0 8px; font-size: 13px; color: var(--muted); }
+  .ent { padding: 12px 0; border-top: 1px solid var(--line); }
+  .ent:first-of-type { border-top: 0; padding-top: 2px; }
+  .ent-head { display: flex; align-items: center; gap: 8px; }
+  .ent-name { font-weight: 700; white-space: nowrap; }
+  .ent-pct { margin-left: auto; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.1; }
+  .ent-sub, .ent-foot { font-size: 13px; color: var(--muted); }
+  .ent .bar { height: 10px; margin: 6px 0; }
+  .bar .x { background: var(--refused); opacity: .55; }
+  .ent-foot b { color: var(--text); font-weight: 700; }
+  .lead { flex: none; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--paid-soft); color: var(--paid); }
+  .ent-legend { margin: 10px 0 0; }
+
   .search { display: flex; gap: 8px; }
   .search input {
     flex: 1; min-width: 0; font: inherit; font-size: 18px; padding: 12px 14px;
@@ -196,6 +209,18 @@
     </div>
     <div class="bar" aria-hidden="true"><i class="p" id="barPaid"></i><i class="f" id="barPlan"></i></div>
     <div class="bar-caption num" id="barCaption"></div>
+  </section>
+
+  <section class="card hidden" id="entrancesCard">
+    <h2>По під'їздах</h2>
+    <p class="ent-note">Відсоток — частка квартир, які внесли або обіцяли внести.</p>
+    <div id="entrances"></div>
+    <div class="legend ent-legend">
+      <span style="--c: var(--paid)">Внесли</span>
+      <span style="--c: var(--plan)">Обіцяли</span>
+      <span class="lg-refused">Відмовились</span>
+      <span style="--c: var(--none)">Немає в реєстрі</span>
+    </div>
   </section>
 
   <section class="card">
@@ -334,9 +359,64 @@
     $('responsible').textContent = info.responsible || '';
     $('refund').textContent = info.refund || '';
 
+    renderEntrances();
     renderGrid();
     renderList();
     if (selected) showApt(selected, false);
+  }
+
+  function renderEntrances() {
+    var list = (window.SITE_CONFIG && window.SITE_CONFIG.entrances) || [];
+    var card = $('entrancesCard');
+    if (!list.length) { card.classList.add('hidden'); return; }
+    var rows = list.map(function (e) {
+      var r = { e: e, total: e.to - e.from + 1, paid: 0, planned: 0, refused: 0, sum: 0, promised: 0 };
+      data.apartments.forEach(function (a) {
+        var n = parseInt(a.apt, 10);
+        if (!(n >= e.from && n <= e.to)) return;
+        if (a.status === 'paid') { r.paid++; r.sum += a.amount || 0; r.promised += a.plan || 0; }
+        else if (a.status === 'planned') { r.planned++; r.promised += a.plan || 0; }
+        else if (a.status === 'refused') r.refused++;
+      });
+      r.share = (r.paid + r.planned) / r.total;
+      return r;
+    });
+    var best = Math.max.apply(null, rows.map(function (r) { return r.share; }));
+    var leaders = rows.filter(function (r) { return r.share === best; }).length;
+
+    var box = $('entrances');
+    box.textContent = '';
+    rows.forEach(function (r) {
+      var pct = function (n) { return (n / r.total * 100) + '%'; };
+      var item = el('div', 'ent');
+      var head = el('div', 'ent-head');
+      head.appendChild(el('span', 'ent-name', r.e.name));
+      if (best > 0 && leaders === 1 && r.share === best) head.appendChild(el('span', 'lead', 'лідер'));
+      head.appendChild(el('span', 'ent-pct num', Math.round(r.share * 100) + '%'));
+      item.appendChild(head);
+      item.appendChild(el('div', 'ent-sub num', 'кв. ' + r.e.from + '–' + r.e.to + ' · внесли ' + r.paid +
+        ', обіцяли ' + r.planned + ' з ' + r.total));
+
+      var bar = el('div', 'bar');
+      bar.setAttribute('aria-hidden', 'true');
+      [['p', r.paid], ['f', r.planned], ['x', r.refused]].forEach(function (s) {
+        if (!s[1]) return;
+        var i = el('i', s[0]);
+        i.style.width = pct(s[1]);
+        bar.appendChild(i);
+      });
+      item.appendChild(bar);
+
+      var foot = el('div', 'ent-foot num');
+      foot.appendChild(document.createTextNode('зібрано '));
+      foot.appendChild(el('b', null, fmt.format(r.sum) + ' грн'));
+      if (r.promised) foot.appendChild(document.createTextNode(' · +' + fmt.format(r.promised) + ' обіцяно'));
+      item.appendChild(foot);
+      item.setAttribute('role', 'group');
+      item.setAttribute('aria-label', r.e.name + ': беруть участь ' + Math.round(r.share * 100) + '%');
+      box.appendChild(item);
+    });
+    card.classList.remove('hidden');
   }
 
   function renderGrid() {
