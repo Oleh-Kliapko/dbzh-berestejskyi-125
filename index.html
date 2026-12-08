@@ -324,7 +324,7 @@
   var selected = null;
 
   function $(id) { return document.getElementById(id); }
-  function money(n) { return fmt.format(n) + ' грн'; }
+  function money(n) { return fmt.format(n) + '\u00a0грн'; }
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -414,41 +414,78 @@
     if (selected) showApt(selected, false);
   }
 
+  // Етапи оплати: план (суми за договором) — з config.js, факт (сплачена сума, дата) — з таблиці витрат
+  function expenseItems() {
+    var cfg = (window.SITE_CONFIG && window.SITE_CONFIG.expenses) || {};
+    var plan = cfg.items || [];
+    var fact = data.expenses || null; // null — скрипт ще без таблиці витрат
+    var n = Math.max(plan.length, fact ? fact.length : 0);
+    var out = [];
+    for (var i = 0; i < n; i++) {
+      var p = plan[i] || {}, f = fact ? fact[i] : null;
+      var planned = p.amount || 0;
+      var paid = f ? (f.amount || 0) : (p.status === 'paid' ? planned : 0);
+      if (!planned && !paid) continue;
+      out.push({
+        name: p.name || (f && f.name) || '',
+        planned: planned,
+        paid: paid,
+        due: Math.max(planned - paid, 0),
+        date: (f && f.date) || p.date || '',
+        note: p.note || '',
+      });
+    }
+    return { vendor: cfg.vendor, items: out };
+  }
+
   function renderExpenses(t) {
-    var cfg = window.SITE_CONFIG && window.SITE_CONFIG.expenses;
+    var ex = expenseItems();
+    var items = ex.items;
     var card = $('expCard');
-    var items = (cfg && cfg.items) || [];
     if (!items.length) { card.classList.add('hidden'); return; }
     var cost = 0, paid = 0;
-    items.forEach(function (x) { cost += x.amount; if (x.status === 'paid') paid += x.amount; });
+    items.forEach(function (x) { cost += Math.max(x.planned, x.paid); paid += x.paid; });
     var pct = function (n) { return Math.round(n / cost * 100) + '%'; };
 
-    $('expNote').textContent = 'Система резервного живлення' + (cfg.vendor ? ' від ' + cfg.vendor : '') +
+    $('expNote').textContent = 'Система резервного живлення' + (ex.vendor ? ' від ' + ex.vendor : '') +
       ': ' + money(cost) + ', оплата в ' + items.length + ' ' + plural(items.length, 'етап', 'етапи', 'етапів') +
       '. Сплачено ' + money(paid) + ' (' + pct(paid) + ').';
 
     var bar = $('expBar'), labels = $('expLabels'), rows = $('expRows');
     bar.textContent = ''; labels.textContent = ''; rows.textContent = '';
-    var gaps = (items.length - 1) * 2;
+    var segs = [];
     items.forEach(function (x, i) {
-      var w = 'calc((100% - ' + gaps + 'px) * ' + (x.amount / cost) + ')';
-      var seg = el('i', x.status === 'paid' ? 'p' : 'todo');
-      seg.style.width = w;
+      x.segs = 0;
+      if (x.paid) { segs.push(['p', x.paid]); x.segs++; }
+      if (x.due) { segs.push(['todo', x.due]); x.segs++; }
+    });
+    var room = '(100% - ' + ((segs.length - 1) * 2) + 'px)';
+    segs.forEach(function (sg) {
+      var seg = el('i', sg[0]);
+      seg.style.width = 'calc(' + room + ' * ' + (sg[1] / cost) + ')';
       bar.appendChild(seg);
+    });
+
+    items.forEach(function (x, i) {
       var lab = el('span', null, (i + 1) + '. ' + x.name.split(' ')[0]);
-      lab.style.width = w;
+      lab.style.width = 'calc(' + room + ' * ' + ((x.paid + x.due) / cost) + ' + ' + ((x.segs - 1) * 2) + 'px)';
       labels.appendChild(lab);
 
+      var done = x.paid > 0 && !x.due;
+      var part = x.paid > 0 && x.due > 0;
       var tr = el('tr');
       var td = el('td');
       td.appendChild(el('div', 'n', (i + 1) + '. ' + x.name));
-      var meta = pct(x.amount) + ' вартості' + (x.status !== 'paid' && x.note ? ' · ' + x.note : '');
-      td.appendChild(el('div', 'meta', meta));
-      var pillText = x.status === 'paid' ? '✓ сплачено' + (x.date ? ' ' + x.date : '')
+      var meta = x.planned ? pct(Math.max(x.planned, x.paid)) + ' вартості' : '';
+      if (part) meta += (meta ? ' · ' : '') + 'ще ' + money(x.due);
+      else if (!done && x.note) meta += (meta ? ' · ' : '') + x.note;
+      if (meta) td.appendChild(el('div', 'meta', meta));
+      var pillText = done ? '✓ сплачено' + (x.date ? ' ' + x.date : '')
+        : part ? 'сплачено частково' + (x.date ? ' ' + x.date : '')
         : 'заплановано' + (x.date ? ' на ' + x.date : '');
-      td.appendChild(el('span', 'pill ' + (x.status === 'paid' ? 'paid' : 'planned'), pillText));
+      td.appendChild(el('span', 'pill ' + (done ? 'paid' : 'planned'), pillText));
       tr.appendChild(td);
-      tr.appendChild(el('td', 'r', money(x.amount)));
+      tr.appendChild(el('td', 'r', money(x.paid > 0 ? x.paid : x.planned)));
       rows.appendChild(tr);
     });
     $('expTotal').textContent = money(cost);
@@ -456,7 +493,7 @@
     var bal = $('expBal');
     bal.textContent = '';
     [['Зібрано', money(t.collected), ''], ['Сплачено інсталятору', '− ' + money(paid), ''],
-     ['Залишок у касі зараз', money(t.collected - paid), 'total']].forEach(function (r) {
+     ['Залишок коштів', money(t.collected - paid), 'total']].forEach(function (r) {
       var row = el('div', 'bal-row' + (r[2] ? ' ' + r[2] : ''));
       row.appendChild(el('span', null, r[0]));
       row.appendChild(el('b', null, r[1]));
@@ -472,7 +509,7 @@
     line.appendChild(document.createTextNode('Після всіх оплат: '));
     line.appendChild(el('b', null, after >= 0 ? 'залишиться ' + money(after) : 'бракує ' + money(-after)));
     box.appendChild(line);
-    if (after < 0 && t.forecast) {
+    if (t.forecast) {
       box.appendChild(el('div', 'meta', 'З урахуванням обіцяних ' + money(t.forecast) + ' — ' +
         (withPromised >= 0 ? 'залишиться ' + money(withPromised) : 'ще бракуватиме ' + money(-withPromised)) + '.'));
     }

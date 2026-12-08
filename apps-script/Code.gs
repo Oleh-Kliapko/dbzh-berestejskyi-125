@@ -7,6 +7,9 @@
  * Якщо в «Примітках» є слово «відмова», квартира позначається як «відмовились»
  * (лише номер, без імені й тексту примітки).
  *
+ * Таблиця витрат (шапка «Стаття витрат | Сума | Дата») теж іде на сайт:
+ * назва, сплачена сума і дата кожного рядка, до рядка «Залишок…» або порожнього.
+ *
  * onEdit автоматично ставить поточний час у клітинку праворуч від «Дані станом на».
  */
 
@@ -25,6 +28,9 @@ const COLS = {
   note: 'Примітки',
   plan: 'Планові оплати',
 };
+
+// Таблиця витрат: підписи шапки; читаємо рядки під нею до «Залишок…» або порожнього
+const EXP = { name: 'Стаття витрат', amount: 'Сума', date: 'Дата', stop: 'залишок' };
 
 // Підписи в шапці аркуша, значення стоїть праворуч
 const INFO = {
@@ -141,7 +147,32 @@ function buildData_() {
       totalApts: totalApts,
     },
     apartments: apartments,
+    expenses: expenses_(text, raw, tz),
   };
+}
+
+// Рядки таблиці витрат: [{ name, amount, date }]. Немає таблиці — null.
+function expenses_(text, raw, tz) {
+  for (let r = 0; r < text.length; r++) {
+    const c = text[r].findIndex(x => x.trim() === EXP.name);
+    if (c < 0) continue;
+    const head = text[r].map(x => x.trim());
+    const ca = head.indexOf(EXP.amount, c + 1);
+    const cd = head.indexOf(EXP.date, c + 1);
+    const out = [];
+    for (let i = r + 1; i < text.length; i++) {
+      const name = text[i][c].trim();
+      if (!name || name.toLowerCase().indexOf(EXP.stop) === 0) break;
+      const d = cd >= 0 ? raw[i][cd] : '';
+      out.push({
+        name: name,
+        amount: (ca >= 0 ? num_(raw[i][ca]) : null) || 0,
+        date: d instanceof Date ? Utilities.formatDate(d, tz, 'dd.MM') : (cd >= 0 ? text[i][cd].trim() : ''),
+      });
+    }
+    return out;
+  }
+  return null;
 }
 
 // «067 123 45 67» → «067 123 •• ••» (видно лише перші 6 цифр)
