@@ -22,6 +22,7 @@
     --paid-soft: #e3f1e8;
     --plan: #d8950f;
     --plan-soft: #fbefd5;
+    --plan-text: #8a5a00;
     --none: #e6e3db;
     --none-text: #8a887f;
     --refused: #b3261e;
@@ -42,6 +43,7 @@
       --paid-soft: #1d3326;
       --plan: #e8a93a;
       --plan-soft: #3a2f17;
+      --plan-text: #e8a93a;
       --none: #2c2d28;
       --none-text: #8d8b82;
       --refused: #f28b82;
@@ -99,6 +101,35 @@
   .ent-foot b { color: var(--text); font-weight: 700; }
   .lead { flex: none; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--paid-soft); color: var(--paid); }
   .ent-legend { margin: 10px 0 0; }
+
+  .exp-note { margin: -6px 0 4px; font-size: 13px; color: var(--muted); }
+  .bar.stages { gap: 2px; height: 14px; margin: 12px 0 6px; background: transparent; border-radius: 6px; }
+  .bar.stages i { flex: none; }
+  .bar.stages .todo { background: repeating-linear-gradient(-45deg, var(--plan) 0 5px, var(--plan-soft) 5px 10px); }
+  .stage-labels { display: flex; gap: 2px; font-size: 12px; color: var(--muted); }
+  .stage-labels span { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .exp { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  .exp td { padding: 10px 0; border-top: 1px solid var(--line); vertical-align: top; }
+  .exp tbody tr:first-child td { border-top: 0; }
+  .exp td.r { text-align: right; white-space: nowrap; padding-left: 12px; font-weight: 700; }
+  .exp .n { font-weight: 600; }
+  .exp .meta { font-size: 13px; }
+  .exp tfoot td { border-top: 2px solid var(--line); font-weight: 700; padding-bottom: 2px; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; margin-top: 4px; }
+  .pill.paid { background: var(--paid-soft); color: var(--paid); }
+  .pill.planned { background: var(--plan-soft); color: var(--plan-text); }
+  .bal { background: var(--bg); border-radius: 12px; padding: 4px 12px; margin-top: 12px; }
+  .bal-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .bal-row:first-child { border-top: 0; }
+  .bal-row span { color: var(--muted); }
+  .bal-row b { white-space: nowrap; }
+  .bal-row.total span { color: var(--text); font-weight: 600; }
+  .bal-row.total b { font-size: 19px; }
+  .bal-after { margin-top: 10px; border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+  .bal-after b { font-size: 16px; }
+  .bal-after.ok { background: var(--paid-soft); }
+  .bal-after.short { background: var(--plan-soft); }
+  .bal-after .meta { margin-top: 2px; }
 
   .search { display: flex; gap: 8px; }
   .search input {
@@ -209,6 +240,23 @@
     </div>
     <div class="bar" aria-hidden="true"><i class="p" id="barPaid"></i><i class="f" id="barPlan"></i></div>
     <div class="bar-caption num" id="barCaption"></div>
+  </section>
+
+  <section class="card hidden" id="expCard">
+    <h2>Витрати</h2>
+    <p class="exp-note" id="expNote"></p>
+    <div class="bar stages" id="expBar" aria-hidden="true"></div>
+    <div class="stage-labels" id="expLabels" aria-hidden="true"></div>
+    <table class="exp num">
+      <tbody id="expRows"></tbody>
+      <tfoot><tr><td>Разом</td><td class="r" id="expTotal"></td></tr></tfoot>
+    </table>
+    <div class="bal num" id="expBal"></div>
+    <div class="bal-after num" id="expAfter"></div>
+    <div class="legend ent-legend">
+      <span style="--c: var(--paid)">Сплачено</span>
+      <span style="--c: repeating-linear-gradient(-45deg, var(--plan) 0 3px, var(--plan-soft) 3px 6px)">Заплановано</span>
+    </div>
   </section>
 
   <section class="card hidden" id="entrancesCard">
@@ -359,10 +407,76 @@
     $('responsible').textContent = info.responsible || '';
     $('refund').textContent = info.refund || '';
 
+    renderExpenses(t);
     renderEntrances();
     renderGrid();
     renderList();
     if (selected) showApt(selected, false);
+  }
+
+  function renderExpenses(t) {
+    var cfg = window.SITE_CONFIG && window.SITE_CONFIG.expenses;
+    var card = $('expCard');
+    var items = (cfg && cfg.items) || [];
+    if (!items.length) { card.classList.add('hidden'); return; }
+    var cost = 0, paid = 0;
+    items.forEach(function (x) { cost += x.amount; if (x.status === 'paid') paid += x.amount; });
+    var pct = function (n) { return Math.round(n / cost * 100) + '%'; };
+
+    $('expNote').textContent = 'Система резервного живлення' + (cfg.vendor ? ' від ' + cfg.vendor : '') +
+      ': ' + money(cost) + ', оплата в ' + items.length + ' ' + plural(items.length, 'етап', 'етапи', 'етапів') +
+      '. Сплачено ' + money(paid) + ' (' + pct(paid) + ').';
+
+    var bar = $('expBar'), labels = $('expLabels'), rows = $('expRows');
+    bar.textContent = ''; labels.textContent = ''; rows.textContent = '';
+    var gaps = (items.length - 1) * 2;
+    items.forEach(function (x, i) {
+      var w = 'calc((100% - ' + gaps + 'px) * ' + (x.amount / cost) + ')';
+      var seg = el('i', x.status === 'paid' ? 'p' : 'todo');
+      seg.style.width = w;
+      bar.appendChild(seg);
+      var lab = el('span', null, (i + 1) + '. ' + x.name.split(' ')[0]);
+      lab.style.width = w;
+      labels.appendChild(lab);
+
+      var tr = el('tr');
+      var td = el('td');
+      td.appendChild(el('div', 'n', (i + 1) + '. ' + x.name));
+      var meta = pct(x.amount) + ' вартості' + (x.status !== 'paid' && x.note ? ' · ' + x.note : '');
+      td.appendChild(el('div', 'meta', meta));
+      var pillText = x.status === 'paid' ? '✓ сплачено' + (x.date ? ' ' + x.date : '')
+        : 'заплановано' + (x.date ? ' на ' + x.date : '');
+      td.appendChild(el('span', 'pill ' + (x.status === 'paid' ? 'paid' : 'planned'), pillText));
+      tr.appendChild(td);
+      tr.appendChild(el('td', 'r', money(x.amount)));
+      rows.appendChild(tr);
+    });
+    $('expTotal').textContent = money(cost);
+
+    var bal = $('expBal');
+    bal.textContent = '';
+    [['Зібрано', money(t.collected), ''], ['Сплачено інсталятору', '− ' + money(paid), ''],
+     ['Залишок у касі зараз', money(t.collected - paid), 'total']].forEach(function (r) {
+      var row = el('div', 'bal-row' + (r[2] ? ' ' + r[2] : ''));
+      row.appendChild(el('span', null, r[0]));
+      row.appendChild(el('b', null, r[1]));
+      bal.appendChild(row);
+    });
+
+    var after = t.collected - cost;
+    var withPromised = t.collected + (t.forecast || 0) - cost;
+    var box = $('expAfter');
+    box.textContent = '';
+    box.className = 'bal-after num ' + (after >= 0 ? 'ok' : 'short');
+    var line = el('div');
+    line.appendChild(document.createTextNode('Після всіх оплат: '));
+    line.appendChild(el('b', null, after >= 0 ? 'залишиться ' + money(after) : 'бракує ' + money(-after)));
+    box.appendChild(line);
+    if (after < 0 && t.forecast) {
+      box.appendChild(el('div', 'meta', 'З урахуванням обіцяних ' + money(t.forecast) + ' — ' +
+        (withPromised >= 0 ? 'залишиться ' + money(withPromised) : 'ще бракуватиме ' + money(-withPromised)) + '.'));
+    }
+    card.classList.remove('hidden');
   }
 
   function renderEntrances() {
