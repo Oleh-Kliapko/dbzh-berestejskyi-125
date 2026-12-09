@@ -114,6 +114,8 @@
   .exp td.r { text-align: right; white-space: nowrap; padding-left: 12px; font-weight: 700; }
   .exp .n { font-weight: 600; }
   .exp .meta { font-size: 13px; }
+  .exp-sub { font-size: 15px; margin: 18px 0 0; }
+  .exp-other .exp { margin-top: 2px; }
   .exp tfoot td { border-top: 2px solid var(--line); font-weight: 700; padding-bottom: 2px; }
   .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; margin-top: 4px; }
   .pill.paid { background: var(--paid-soft); color: var(--paid); }
@@ -251,6 +253,10 @@
       <tbody id="expRows"></tbody>
       <tfoot><tr><td>Разом</td><td class="r" id="expTotal"></td></tr></tfoot>
     </table>
+    <div class="exp-other hidden" id="expOther">
+      <h3 class="exp-sub">Інші витрати</h3>
+      <table class="exp num"><tbody id="expOtherRows"></tbody></table>
+    </div>
     <div class="bal num" id="expBal"></div>
     <div class="bal-after num" id="expAfter"></div>
     <div class="legend ent-legend">
@@ -414,19 +420,29 @@
     if (selected) showApt(selected, false);
   }
 
-  // Етапи оплати: план (суми за договором) — з config.js, факт (сплачена сума, дата) — з таблиці витрат
+  // Етапи оплати інсталятору: план (суми за договором) — з config.js,
+  // факт (сплачена сума, дата) — з таблиці витрат; рядок шукаємо за ключовим словом етапу.
+  // Решта рядків таблиці витрат — «Інші витрати» (роутер тощо).
   function expenseItems() {
     var cfg = (window.SITE_CONFIG && window.SITE_CONFIG.expenses) || {};
     var plan = cfg.items || [];
     var fact = data.expenses || null; // null — скрипт ще без таблиці витрат
-    var n = Math.max(plan.length, fact ? fact.length : 0);
-    var out = [];
-    for (var i = 0; i < n; i++) {
-      var p = plan[i] || {}, f = fact ? fact[i] : null;
+    var used = {};
+    function findFact(p) {
+      if (!fact) return null;
+      var key = String(p.key || (p.name || '').split(' ')[0]).toLowerCase();
+      for (var j = 0; j < fact.length; j++) {
+        if (!used[j] && key && String(fact[j].name).toLowerCase().indexOf(key) >= 0) { used[j] = true; return fact[j]; }
+      }
+      return null;
+    }
+    var items = [];
+    plan.forEach(function (p) {
+      var f = findFact(p);
       var planned = p.amount || 0;
-      var paid = f ? (f.amount || 0) : (p.status === 'paid' ? planned : 0);
-      if (!planned && !paid) continue;
-      out.push({
+      var paid = fact ? (f ? f.amount || 0 : 0) : (p.status === 'paid' ? planned : 0);
+      if (!planned && !paid) return;
+      items.push({
         name: p.name || (f && f.name) || '',
         planned: planned,
         paid: paid,
@@ -434,15 +450,20 @@
         date: (f && f.date) || p.date || '',
         note: p.note || '',
       });
-    }
-    return { vendor: cfg.vendor, items: out };
+    });
+    var others = [];
+    (fact || []).forEach(function (f, j) {
+      if (used[j] || !f.name) return;
+      others.push({ name: f.name, paid: f.amount || 0, date: f.date || '' });
+    });
+    return { vendor: cfg.vendor, items: items, others: others };
   }
 
   function renderExpenses(t) {
     var ex = expenseItems();
-    var items = ex.items;
+    var items = ex.items, others = ex.others;
     var card = $('expCard');
-    if (!items.length) { card.classList.add('hidden'); return; }
+    if (!items.length && !others.length) { card.classList.add('hidden'); return; }
     var cost = 0, paid = 0;
     items.forEach(function (x) { cost += Math.max(x.planned, x.paid); paid += x.paid; });
     var pct = function (n) { return Math.round(n / cost * 100) + '%'; };
@@ -490,18 +511,34 @@
     });
     $('expTotal').textContent = money(cost);
 
+    var otherPaid = 0, oRows = $('expOtherRows');
+    oRows.textContent = '';
+    others.forEach(function (x) {
+      otherPaid += x.paid;
+      var tr = el('tr'), td = el('td');
+      td.appendChild(el('div', 'n', x.name));
+      td.appendChild(el('span', 'pill ' + (x.paid > 0 ? 'paid' : 'planned'),
+        x.paid > 0 ? '✓ сплачено' + (x.date ? ' ' + x.date : '') : 'заплановано' + (x.date ? ' на ' + x.date : '')));
+      tr.appendChild(td);
+      tr.appendChild(el('td', 'r', x.paid > 0 ? money(x.paid) : '—'));
+      oRows.appendChild(tr);
+    });
+    $('expOther').classList.toggle('hidden', !others.length);
+
     var bal = $('expBal');
     bal.textContent = '';
-    [['Зібрано', money(t.collected), ''], ['Сплачено інсталятору', '− ' + money(paid), ''],
-     ['Залишок коштів', money(t.collected - paid), 'total']].forEach(function (r) {
+    var balRows = [['Зібрано', money(t.collected), ''], ['Сплачено інсталятору', '− ' + money(paid), '']];
+    if (otherPaid) balRows.push(['Інші витрати', '− ' + money(otherPaid), '']);
+    balRows.push(['Залишок коштів', money(t.collected - paid - otherPaid), 'total']);
+    balRows.forEach(function (r) {
       var row = el('div', 'bal-row' + (r[2] ? ' ' + r[2] : ''));
       row.appendChild(el('span', null, r[0]));
       row.appendChild(el('b', null, r[1]));
       bal.appendChild(row);
     });
 
-    var after = t.collected - cost;
-    var withPromised = t.collected + (t.forecast || 0) - cost;
+    var after = t.collected - cost - otherPaid;
+    var withPromised = after + (t.forecast || 0);
     var box = $('expAfter');
     box.textContent = '';
     box.className = 'bal-after num ' + (after >= 0 ? 'ok' : 'short');
