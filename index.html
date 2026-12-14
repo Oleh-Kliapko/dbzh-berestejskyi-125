@@ -6,8 +6,8 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#f5f3ee" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#151613" media="(prefers-color-scheme: dark)">
-<title>Збір на ДБЖ — Берестейський, 125</title>
-<meta name="description" content="Скільки зібрано на резервне живлення насосів опалення будинку. Знайдіть свою квартиру.">
+<title>Берестейський, 125 — сайт будинку</title>
+<meta name="description" content="Сайт будинку на просп. Берестейському, 125: збори, станції резервного живлення, контакти, канали.">
 <meta property="og:title" content="Збір на ДБЖ для насосів опалення — Берестейський, 125">
 <meta property="og:description" content="Скільки зібрано, хто вже вніс, перевірте свою квартиру.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f7d4f'/%3E%3Cpath d='M18 4 8 18h7l-2 10 11-15h-7z' fill='%23fff'/%3E%3C/svg%3E">
@@ -222,9 +222,87 @@
   footer { text-align: center; font-size: 13px; color: var(--muted); margin-top: 18px; }
   .err { color: #b3261e; }
   .hidden { display: none; }
+
+  /* ---- Каркас сайту: бічне меню + сторінки ---- */
+  .layout { display: flex; min-height: 100vh; }
+  .sidebar {
+    width: 248px; flex: none; background: var(--card); border-right: 1px solid var(--line);
+    position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 20px 12px;
+    display: flex; flex-direction: column;
+  }
+  .brand { display: flex; gap: 10px; align-items: center; padding: 0 8px 18px; }
+  .brand-logo { width: 36px; height: 36px; border-radius: 10px; background: var(--paid); color: #fff;
+    display: grid; place-items: center; font-size: 18px; flex: none; }
+  .brand b { display: block; font-size: 15px; line-height: 1.2; }
+  .brand span { font-size: 12px; color: var(--muted); }
+  .nav a { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 10px;
+    color: var(--text); text-decoration: none; font-size: 15px; margin-bottom: 2px; }
+  .nav a:hover { background: var(--bg); }
+  .nav a.active { background: var(--paid-soft); color: var(--paid); font-weight: 600; }
+  .nav .ico { width: 22px; text-align: center; }
+  .side-foot { margin-top: auto; padding: 16px 8px 0; font-size: 12px; color: var(--muted); }
+  .main { flex: 1; min-width: 0; }
+  .topbar { display: none; }
+  .scrim { display: none; }
+  .page[hidden] { display: none; }
+  @media (max-width: 899px) {
+    .sidebar { position: fixed; z-index: 30; left: 0; top: 0; bottom: 0; height: auto;
+      transform: translateX(-100%); transition: transform .2s ease; box-shadow: none;
+      padding-top: calc(20px + env(safe-area-inset-top)); }
+    .sidebar.open { transform: none; box-shadow: 0 0 40px rgba(0,0,0,.25); }
+    .scrim { display: block; position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.35); }
+    .scrim[hidden] { display: none; }
+    .topbar { display: flex; align-items: center; gap: 8px; position: sticky; top: 0; z-index: 10;
+      background: var(--bg); border-bottom: 1px solid var(--line); padding: 8px 12px;
+      padding-top: calc(8px + env(safe-area-inset-top)); }
+    .menu-btn { font: inherit; font-size: 22px; line-height: 1; background: none; border: 0; color: var(--text);
+      width: 40px; height: 40px; border-radius: 10px; cursor: pointer; }
+    .menu-btn:active { background: var(--line); }
+    .topbar .tt { font-weight: 600; }
+    .topbar .ta { margin-left: auto; font-size: 12px; color: var(--muted); }
+    body { padding-top: 0; }
+  }
+  .page-lead { color: var(--muted); margin: -8px 0 16px; }
+  .st-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; margin-bottom: 8px; }
+  .st-head h2 { margin: 0; }
+  .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+  .badge.ok { background: var(--paid-soft); color: var(--paid); }
+  .badge.plan { background: var(--plan-soft); color: var(--plan-text); }
+  .st-eq { margin: 0 0 10px; padding-left: 18px; }
+  .facts { margin: 0; }
+  .facts div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .facts dt { color: var(--muted); margin: 0; }
+  .facts dd { margin: 0; font-weight: 600; text-align: right; white-space: nowrap; }
+  .st-note a { color: var(--paid); }
+  .st-note { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+  .item-list { list-style: none; margin: 0; padding: 0; }
+  .item-list li { padding: 10px 0; border-top: 1px solid var(--line); }
+  .item-list li:first-child { border-top: 0; }
+  .item-list .role { font-size: 13px; color: var(--muted); }
+  .item-list .nm { font-weight: 600; }
+  .item-list .tbd { color: var(--muted); font-style: italic; }
+  .item-list a { color: var(--paid); }
+  .txt h3 { font-size: 16px; margin: 0 0 6px; }
+  .txt p { margin: 0 0 8px; }
+  .txt ul, .txt ol { margin: 0 0 4px; padding-left: 20px; }
+  .txt li { margin-bottom: 4px; }
 </style>
 </head>
 <body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Розділи сайту">
+    <div class="brand"><span class="brand-logo" aria-hidden="true">⚡</span><div><b>Берестейський, 125</b><span>сайт будинку</span></div></div>
+    <nav class="nav" id="nav"></nav>
+    <p class="side-foot">Сайт ведуть мешканці будинку.</p>
+  </aside>
+  <div class="scrim" id="scrim" hidden></div>
+  <div class="main">
+    <div class="topbar">
+      <button class="menu-btn" id="menuBtn" type="button" aria-label="Відкрити меню" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <span class="tt" id="topTitle">Збори</span>
+      <span class="ta">Берестейський, 125</span>
+    </div>
+    <section class="page" id="page-zbory">
 <div class="wrap">
   <header>
     <p class="addr" id="addr">пр. Берестейський, 125</p>
@@ -342,8 +420,33 @@
     Сайт бере дані з реєстру автоматично. Номери телефонів частково приховано.
   </footer>
 </div>
+    </section>
+    <section class="page" id="page-stantsii" hidden><div class="wrap">
+      <header><p class="addr">пр. Берестейський, 125</p><h1>Станції ДБЖ</h1></header>
+      <p class="page-lead">Резервне живлення інженерних систем будинку.</p>
+      <div id="stationsBox"></div>
+    </div></section>
+    <section class="page" id="page-kontakty" hidden><div class="wrap">
+      <header><p class="addr">пр. Берестейський, 125</p><h1>Контакти</h1></header>
+      <div id="contactsBox"></div>
+    </div></section>
+    <section class="page" id="page-kanaly" hidden><div class="wrap">
+      <header><p class="addr">пр. Берестейський, 125</p><h1>Канали і групи</h1></header>
+      <div id="channelsBox"></div>
+    </div></section>
+    <section class="page" id="page-lifty" hidden><div class="wrap">
+      <header><p class="addr">пр. Берестейський, 125</p><h1>Ліфти під час блекауту</h1></header>
+      <div id="liftsBox"></div>
+    </div></section>
+    <section class="page" id="page-shlahbaum" hidden><div class="wrap">
+      <header><p class="addr">пр. Берестейський, 125</p><h1>Шлагбаум</h1></header>
+      <div id="parkingBox"></div>
+    </div></section>
+  </div>
+</div>
 
 <script src="config.js"></script>
+<script src="site.js"></script>
 <script>
 (function () {
   'use strict';
@@ -803,6 +906,136 @@
   $('refresh').addEventListener('click', load);
   setInterval(function () { if (!document.hidden) load(); }, AUTO_REFRESH_MS);
   document.addEventListener('visibilitychange', function () { if (!document.hidden && data) load(); });
+
+  // ---------- Сайт будинку: меню, сторінки, розділи ----------
+  var SC = window.SITE_CONTENT || {};
+  var pages = (SC.nav || [{ id: 'zbory', icon: '💰', title: 'Збори' }]).filter(function (n) { return $('page-' + n.id); });
+
+  function txt(tag, cls, t) { return el(tag, cls, t); }
+  function renderStations() {
+    var box = $('stationsBox'); if (!box) return;
+    box.textContent = '';
+    (SC.stations || []).forEach(function (s) {
+      var c = el('section', 'card');
+      var h = el('div', 'st-head');
+      h.appendChild(el('h2', null, (s.icon ? s.icon + ' ' : '') + s.title));
+      if (s.stateText) h.appendChild(el('span', 'badge ' + (s.state === 'ok' ? 'ok' : 'plan'), s.stateText));
+      c.appendChild(h);
+      if (s.place) c.appendChild(el('div', 'meta', 'Розміщення: ' + s.place));
+      if (s.equipment && s.equipment.length) {
+        var ul = el('ul', 'st-eq');
+        s.equipment.forEach(function (e) { ul.appendChild(el('li', null, e)); });
+        c.appendChild(ul);
+      }
+      if (s.facts && s.facts.length) {
+        var dl = el('dl', 'facts num');
+        s.facts.forEach(function (f) { var d = el('div'); d.appendChild(el('dt', null, f[0])); d.appendChild(el('dd', null, f[1])); dl.appendChild(d); });
+        c.appendChild(dl);
+      }
+      if (s.note) c.appendChild(el('p', 'st-note', s.note));
+      if (s.link) { var p = el('p', 'st-note'); var a = el('a', null, s.link.text); a.href = s.link.href; p.appendChild(a); c.appendChild(p); }
+      box.appendChild(c);
+    });
+  }
+  function renderGroups(boxId, groups, rowFn) {
+    var box = $(boxId); if (!box) return;
+    box.textContent = '';
+    (groups || []).forEach(function (g) {
+      var c = el('section', 'card');
+      c.appendChild(el('h2', null, g.group));
+      var ul = el('ul', 'item-list');
+      (g.items || []).forEach(function (it) { ul.appendChild(rowFn(it)); });
+      c.appendChild(ul);
+      box.appendChild(c);
+    });
+  }
+  function contactRow(it) {
+    var li = el('li');
+    if (it.role) li.appendChild(el('div', 'role', it.role));
+    li.appendChild(el('div', it.name ? 'nm' : 'nm tbd', it.name || 'уточнюється'));
+    if (it.phone) {
+      var a = el('a', null, it.phone);
+      a.href = 'tel:' + it.phone.replace(/[^\d+]/g, '').replace(/^0/, '+380');
+      li.appendChild(a);
+    }
+    if (it.note) li.appendChild(el('div', 'role', it.note));
+    return li;
+  }
+  function linkRow(it) {
+    var li = el('li');
+    if (it.url) {
+      var a = el('a', null, it.title);
+      a.href = it.url; a.target = '_blank'; a.rel = 'noopener';
+      li.appendChild(a);
+    } else {
+      li.appendChild(el('div', null, it.title));
+      li.appendChild(el('div', 'role tbd', 'посилання додамо'));
+    }
+    if (it.note) li.appendChild(el('div', 'role', it.note));
+    return li;
+  }
+  function renderText(boxId, t) {
+    var box = $(boxId); if (!box || !t) return;
+    box.textContent = '';
+    if (t.lead) box.appendChild(el('p', 'page-lead', t.lead));
+    (t.blocks || []).forEach(function (b) {
+      var c = el('section', 'card txt');
+      if (b.h) c.appendChild(el('h3', null, b.h));
+      (b.p || []).forEach(function (x) { c.appendChild(el('p', null, x)); });
+      [['list', 'ul'], ['ol', 'ol']].forEach(function (k) {
+        if (!b[k[0]]) return;
+        var l = el(k[1]);
+        b[k[0]].forEach(function (x) { l.appendChild(el('li', null, x)); });
+        c.appendChild(l);
+      });
+      box.appendChild(c);
+    });
+  }
+
+  var sidebar = $('sidebar'), scrim = $('scrim'), menuBtn = $('menuBtn');
+  function setMenu(open) {
+    sidebar.classList.toggle('open', open);
+    scrim.hidden = !open;
+    menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  menuBtn.addEventListener('click', function () { setMenu(!sidebar.classList.contains('open')); });
+  scrim.addEventListener('click', function () { setMenu(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setMenu(false); });
+
+  var nav = $('nav');
+  pages.forEach(function (n) {
+    var a = el('a');
+    a.href = '#' + n.id;
+    a.dataset.page = n.id;
+    a.appendChild(el('span', 'ico', n.icon || '•'));
+    a.appendChild(el('span', null, n.title));
+    nav.appendChild(a);
+  });
+
+  function route() {
+    var h = decodeURIComponent((location.hash || '').slice(1));
+    var page = pages.filter(function (n) { return n.id === h; })[0];
+    // хеш, що не є розділом (напр. #contacts усередині «Зборів»), — лишаємось на «Зборах»
+    if (!page) page = pages[0];
+    pages.forEach(function (n) { $('page-' + n.id).hidden = n.id !== page.id; });
+    Array.prototype.forEach.call(nav.children, function (a) {
+      var on = a.dataset.page === page.id;
+      a.classList.toggle('active', on);
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    $('topTitle').textContent = page.title;
+    document.title = page.title + ' — Берестейський, 125';
+    setMenu(false);
+    if (h === page.id) window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', route);
+
+  renderStations();
+  renderGroups('contactsBox', SC.contacts, contactRow);
+  renderGroups('channelsBox', SC.channels, linkRow);
+  renderText('liftsBox', SC.lifts);
+  renderText('parkingBox', SC.parking);
+  route();
 
   load();
 })();
