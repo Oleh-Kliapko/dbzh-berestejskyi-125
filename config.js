@@ -3,7 +3,7 @@ window.SITE_CONFIG = {
   // Поки воно порожнє, сайт показує знімок даних з data.json.
   dataUrl: 'https://script.google.com/macros/s/AKfycbwzdTRp6cQCEb-S37KgKNVNj6O-XZafb_RjkgG6RQNUR21rQBngQ4cZlQwVSXbYgm4B/exec',
   // Живі дані станції опалення з Deye Cloud (окремий скрипт DeyeProxy.gs). Порожньо — блок не показується.
-  deyeUrl: '',
+  deyeUrl: 'https://script.google.com/macros/s/AKfycbx_mGq_raQ4LI7TZmI3oM8gj0wqyEyL-BqmbgMNSZlciVy6dywGKx-0wdysYFFnAp_tIA/exec',
 
   // Під'їзди: діапазони квартир (включно). Блок «По під'їздах» рахується з них.
   entrances: [
