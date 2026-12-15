@@ -356,6 +356,7 @@
   .ht-txt small { font-size: 13px; color: var(--muted); line-height: 1.3; }
   .ht-dyn { font-size: 13px; font-weight: 600; color: var(--paid); margin-top: 2px; }
   .ht-dyn.lv-off { color: var(--plan-text); }
+  .exp-done { font-size: 14px; color: var(--paid); font-weight: 600; margin: 6px 0 0; }
   .home-foot { font-size: 14px; color: var(--muted); }
 </style>
 </head>
@@ -636,12 +637,38 @@
     var projects = (window.SITE_CONFIG && window.SITE_CONFIG.projects) || [];
     var fact = data.expenses || null; // null — скрипт ще без таблиці витрат
     var def = projects.filter(function (p) { return !p.tag; })[0] || projects[0];
-    var rowsBy = {};
+    var today = new Date(); today = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
+    function tags(p) { return [].concat(p.tag || []).map(function (x) { return String(x).toLowerCase(); }); }
+    function stageKey(p, nm) {
+      var it = (p.items || []).filter(function (it) { return it.key && nm.indexOf(String(it.key).toLowerCase()) >= 0; })[0];
+      return it ? it.key : null;
+    }
+    var rowsBy = {}, defUsed = {};
     projects.forEach(function (p) { rowsBy[p.id] = []; });
     (fact || []).forEach(function (f) {
       if (!f.name || !def) return;
+      // рядок із майбутньою датою — це план, а не оплата
+      var iso = f.iso;
+      if (!iso && /^\d{1,2}\.\d{1,2}$/.test(String(f.date || '').trim())) {
+        // старий скрипт віддає лише «дд.ММ»: рік беремо найближчий до сьогодні
+        var dm = String(f.date).trim().split('.'), now = new Date(), best = null;
+        [-1, 0, 1].forEach(function (dy) {
+          var c = new Date(now.getFullYear() + dy, +dm[1] - 1, +dm[0]);
+          if (!best || Math.abs(c - now) < Math.abs(best - now)) best = c;
+        });
+        iso = best.getFullYear() + '-' + ('0' + (best.getMonth() + 1)).slice(-2) + '-' + ('0' + best.getDate()).slice(-2);
+      }
+      f.future = !!(iso && iso > today);
       var nm = String(f.name).toLowerCase();
-      var owner = projects.filter(function (p) { return p.tag && nm.indexOf(String(p.tag).toLowerCase()) >= 0; })[0] || def;
+      var hay = (String(f.project || '') + ' ' + nm).toLowerCase();
+      var owner = projects.filter(function (p) { return tags(p).some(function (t) { return hay.indexOf(t) >= 0; }); })[0];
+      if (!owner && !f.project) {
+        // старий скрипт без стовпця «Проект»: повтор етапу першого проєкту — це вже наступний проєкт
+        var k = stageKey(def, nm);
+        if (k && defUsed[k]) owner = projects.filter(function (p) { return p !== def && stageKey(p, nm); })[0];
+        else if (k) defUsed[k] = true;
+      }
+      owner = owner || def;
       rowsBy[owner.id].push(f);
     });
     return projects.map(function (p) {
@@ -656,14 +683,14 @@
       var items = [];
       (p.items || []).forEach(function (it) {
         var f = findFact(it);
-        var planned = it.amount || 0;
-        var paid = fact ? (f ? f.amount || 0 : 0) : (it.status === 'paid' ? planned : 0);
+        var planned = (f && f.amount) || it.amount || 0;
+        var paid = fact ? (f && !f.future ? f.amount || 0 : 0) : (it.status === 'paid' ? planned : 0);
         if (!planned && !paid) return;
         items.push({ name: it.name || (f && f.name) || '', planned: planned, paid: paid,
           due: Math.max(planned - paid, 0), date: (f && f.date) || it.date || '', note: it.note || '' });
       });
       var others = [];
-      rows.forEach(function (f, j) { if (!used[j]) others.push({ name: f.name, paid: f.amount || 0, date: f.date || '' }); });
+      rows.forEach(function (f, j) { if (!used[j] && f.amount && !f.future) others.push({ name: f.name, paid: f.amount, date: f.date || '' }); });
       var stagesCost = 0, stagesPaid = 0, othersPaid = 0;
       items.forEach(function (x) { stagesCost += Math.max(x.planned, x.paid); stagesPaid += x.paid; });
       others.forEach(function (x) { othersPaid += x.paid; });
@@ -673,7 +700,6 @@
     });
   }
 
-  // Цілі збору: гроші йдуть «каскадом» — спершу на перший проєкт, решта — на наступний.
   function renderGoals(t, projs) {
     var card = $('goalsCard'), box = $('goalsList');
     box.textContent = '';
@@ -736,7 +762,9 @@
 
   function renderExpenses(t, projs) {
     var card = $('expCard');
-    var main = projs.filter(function (pr) { return pr.items.length; })[0];
+    // головний — перший проєкт з етапами, який ще не оплачено повністю
+    var main = projs.filter(function (pr) { return pr.items.length && pr.stagesPaid < pr.stagesCost; })[0] ||
+      projs.filter(function (pr) { return pr.items.length; })[0];
     var rest = projs.filter(function (pr) { return pr !== main && (pr.items.length || pr.others.length); });
     if (!main && !rest.length) { card.classList.add('hidden'); return; }
 
@@ -748,7 +776,7 @@
       $('expTitle').textContent = (main.cfg.icon ? main.cfg.icon + ' ' : '') + main.cfg.title;
       $('expNote').textContent = (main.cfg.vendor ? 'Виконавець ' + main.cfg.vendor + ': ' : '') + money(cost) +
         ', оплата в ' + items.length + ' ' + plural(items.length, 'етап', 'етапи', 'етапів') +
-        '. Сплачено ' + money(paid) + ' (' + pct(paid) + ').';
+        (paid ? '. Сплачено ' + money(paid) + ' (' + pct(paid) + ').' : '. Оплат ще не було — графік нижче.');
       var segs = [];
       items.forEach(function (x) {
         x.segs = 0;
@@ -762,7 +790,7 @@
         bar.appendChild(seg);
       });
       items.forEach(function (x, i) {
-        var lab = el('span', null, (i + 1) + '. ' + x.name.split(' ')[0]);
+        var lab = el('span', null, (x.paid + x.due) / cost < 0.06 ? '' : (i + 1) + '. ' + x.name.split(' ')[0]);
         lab.style.width = 'calc(' + room + ' * ' + ((x.paid + x.due) / cost) + ' + ' + ((x.segs - 1) * 2) + 'px)';
         labels.appendChild(lab);
         var done = x.paid > 0 && !x.due, part = x.paid > 0 && x.due > 0;
@@ -792,7 +820,8 @@
       wrap.appendChild(el('h3', 'exp-sub', (pr.cfg.icon ? pr.cfg.icon + ' ' : '') + pr.cfg.title));
       var tbl = el('table', 'exp num'), tb = el('tbody');
       tbl.appendChild(tb);
-      otherRows(pr.items.map(function (x) { return { name: x.name, paid: x.paid, date: x.date }; }).concat(pr.others), tb);
+      otherRows(pr.items.filter(function (x) { return x.paid; }).map(function (x) { return { name: x.name, paid: x.paid, date: x.date }; }).concat(pr.others), tb);
+      if (pr.paid && pr.paid >= pr.cost) wrap.appendChild(el('p', 'exp-done', '✓ Оплачено повністю: ' + money(pr.paid)));
       wrap.appendChild(tbl);
       more.appendChild(wrap);
     });

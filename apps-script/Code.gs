@@ -30,7 +30,7 @@ const COLS = {
 };
 
 // Таблиця витрат: підписи шапки; читаємо рядки під нею до «Залишок…» або порожнього
-const EXP = { name: 'Стаття витрат', amount: 'Сума', date: 'Дата', stop: 'залишок' };
+const EXP = { name: 'Стаття витрат', amount: 'Сума', date: 'Дата', project: 'Проект', stop: 'залишок' };
 
 // Підписи в шапці аркуша, значення стоїть праворуч
 const INFO = {
@@ -159,15 +159,18 @@ function expenses_(text, raw, tz) {
     const head = text[r].map(x => x.trim());
     const ca = head.indexOf(EXP.amount, c + 1);
     const cd = head.indexOf(EXP.date, c + 1);
+    const cp = head.indexOf(EXP.project);
     const out = [];
     for (let i = r + 1; i < text.length; i++) {
       const name = text[i][c].trim();
       if (!name || name.toLowerCase().indexOf(EXP.stop) === 0) break;
       const d = cd >= 0 ? raw[i][cd] : '';
       out.push({
+        project: cp >= 0 ? text[i][cp].trim() : '',
         name: name,
         amount: (ca >= 0 ? num_(raw[i][ca]) : null) || 0,
         date: d instanceof Date ? Utilities.formatDate(d, tz, 'dd.MM') : (cd >= 0 ? text[i][cd].trim() : ''),
+        iso: d instanceof Date ? Utilities.formatDate(d, tz, 'yyyy-MM-dd') : '',
       });
     }
     return out;
