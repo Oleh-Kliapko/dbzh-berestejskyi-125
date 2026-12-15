@@ -8,8 +8,15 @@
 <meta name="theme-color" content="#151613" media="(prefers-color-scheme: dark)">
 <title>Берестейський, 125 — сайт будинку</title>
 <meta name="description" content="Сайт будинку на просп. Берестейському, 125: збори, станції резервного живлення, контакти, канали.">
-<meta property="og:title" content="Збір на ДБЖ для насосів опалення — Берестейський, 125">
-<meta property="og:description" content="Скільки зібрано, хто вже вніс, перевірте свою квартиру.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Берестейський, 125">
+<meta property="og:title" content="Берестейський, 125 — сайт будинку">
+<meta property="og:description" content="Збори й витрати, робота станції ДБЖ наживо, контакти служб і канали будинку.">
+<meta property="og:url" content="https://oleh-kliapko.github.io/dbzh-berestejskyi-125/">
+<meta property="og:image" content="https://oleh-kliapko.github.io/dbzh-berestejskyi-125/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f7d4f'/%3E%3Cpath d='M18 4 8 18h7l-2 10 11-15h-7z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
   :root {
@@ -336,6 +343,20 @@
   .al-h.ok { color: var(--paid); }
   .al-h.bad { color: var(--refused); }
   .al-i { font-size: 13px; color: var(--muted); padding-left: 22px; }
+
+  .home-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 16px; }
+  @media (min-width: 640px) { .home-tiles { grid-template-columns: repeat(3, 1fr); } }
+  .home-tile { display: flex; flex-direction: column; gap: 8px; background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 14px; color: var(--text); text-decoration: none; min-height: 118px; }
+  .home-tile:hover { border-color: var(--paid); }
+  .home-tile:active { transform: scale(.98); }
+  .ht-ico { font-size: 26px; line-height: 1; }
+  .ht-txt { display: flex; flex-direction: column; gap: 3px; }
+  .ht-txt b { font-size: 16px; }
+  .ht-txt small { font-size: 13px; color: var(--muted); line-height: 1.3; }
+  .ht-dyn { font-size: 13px; font-weight: 600; color: var(--paid); margin-top: 2px; }
+  .ht-dyn.lv-off { color: var(--plan-text); }
+  .home-foot { font-size: 14px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -352,7 +373,13 @@
       <span class="tt" id="topTitle">Збори</span>
       <span class="ta">Берестейський, 125</span>
     </div>
-    <section class="page" id="page-zbory">
+    <section class="page" id="page-golovna" hidden><div class="wrap">
+      <header><p class="addr">пр. Берестейський, 125</p><h1 id="homeTitle">Сайт нашого будинку</h1></header>
+      <p class="page-lead" id="homeLead"></p>
+      <nav class="home-tiles" id="homeTiles" aria-label="Розділи"></nav>
+      <p class="home-foot" id="homeFoot"></p>
+    </div></section>
+    <section class="page" id="page-zbory" hidden>
 <div class="wrap">
   <header>
     <p class="addr" id="addr">пр. Берестейський, 125</p>
@@ -571,6 +598,7 @@
     $('asof').textContent = data.asOf || '—';
     if (info.address) $('addr').textContent = info.address;
     $('collected').textContent = money(t.collected);
+    homeDyn('zbory', 'Зібрано ' + money(t.collected));
     $('paidCount').textContent = 'від ' + apts(t.paidCount);
     $('forecast').textContent = money(t.forecast);
     var topUps = data.apartments.filter(function (a) { return a.status === 'paid' && a.plan; }).length;
@@ -975,6 +1003,7 @@
     box.className = 'live';
     var d = res && res.ok && res.station;
     if (!d || d.batterySOC == null) {
+      homeDyn('stantsii', 'Живі дані тимчасово недоступні');
       box.appendChild(el('div', 'live-off', 'Живі дані тимчасово недоступні — хмара Deye не відповідає. Станція при цьому працює як звичайно.'));
       return;
     }
@@ -1000,6 +1029,7 @@
     else if (gridOn) { state = chg > 50 ? 'Світло є · батареї заряджаються' : 'Світло є · працює від мережі'; cls = 'lv-on'; }
     else { state = 'Світла немає · живлення від батарей'; cls = 'lv-off'; }
     box.classList.add(cls);
+    homeDyn('stantsii', state.split(' · ')[0] + ' · заряд ' + soc + '%', cls);
 
     var top = el('div', 'live-top');
     top.appendChild(el('span', 'live-dot'));
@@ -1074,10 +1104,6 @@
     }
     warns.forEach(function (w) { alBox.appendChild(el('div', 'al-h bad', '⚠ ' + w)); });
     if (alBox.childNodes.length) box.appendChild(alBox);
-  }
-  function plural(n, one, few, many) {
-    var a = n % 10, b = n % 100;
-    return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? few : many;
   }
 
   // ---- Графік: заряд батарей за 24 год, смуги — коли не було світла ----
@@ -1159,7 +1185,7 @@
   }
   function liveForPage(id) {
     clearInterval(liveTimer); liveTimer = null;
-    if (id !== 'stantsii' || !DEYE_URL) return;
+    if ((id !== 'stantsii' && id !== 'golovna') || !DEYE_URL) return;
     loadLive();
     liveTimer = setInterval(function () { if (!document.hidden) loadLive(); }, 3 * 60 * 1000);
   }
@@ -1247,6 +1273,34 @@
     });
   }
 
+
+  // ---------- Головна: опис і плитки розділів ----------
+  function renderHome() {
+    var hm = SC.home || {};
+    if (hm.title) $('homeTitle').textContent = hm.title;
+    $('homeLead').textContent = hm.lead || '';
+    $('homeFoot').textContent = hm.foot || '';
+    var box = $('homeTiles'); box.textContent = '';
+    pages.slice(1).forEach(function (n) {
+      var a = el('a', 'home-tile');
+      a.href = '#' + n.id;
+      a.appendChild(el('span', 'ht-ico', n.icon || '•'));
+      var tx = el('span', 'ht-txt');
+      tx.appendChild(el('b', null, n.title));
+      if (n.desc) tx.appendChild(el('small', null, n.desc));
+      var dyn = el('span', 'ht-dyn'); dyn.id = 'dyn-' + n.id; dyn.hidden = true;
+      tx.appendChild(dyn);
+      a.appendChild(tx);
+      box.appendChild(a);
+    });
+  }
+  function homeDyn(id, text, cls) {
+    var e = $('dyn-' + id); if (!e) return;
+    e.textContent = text || '';
+    e.hidden = !text;
+    e.className = 'ht-dyn' + (cls ? ' ' + cls : '');
+  }
+
   var sidebar = $('sidebar'), scrim = $('scrim'), menuBtn = $('menuBtn');
   function setMenu(open) {
     sidebar.classList.toggle('open', open);
@@ -1270,7 +1324,13 @@
   function route() {
     var h = decodeURIComponent((location.hash || '').slice(1));
     var page = pages.filter(function (n) { return n.id === h; })[0];
-    // хеш, що не є розділом (напр. #contacts усередині «Зборів»), — лишаємось на «Зборах»
+    // хеш, що не є розділом (напр. #contacts усередині «Зборів»): відкриваємо сторінку, де цей елемент, і прокручуємо до нього
+    var target = null;
+    if (!page && h) {
+      target = document.getElementById(h);
+      var sec = target && target.closest('.page');
+      if (sec) page = pages.filter(function (n) { return 'page-' + n.id === sec.id; })[0];
+    }
     if (!page) page = pages[0];
     pages.forEach(function (n) { $('page-' + n.id).hidden = n.id !== page.id; });
     Array.prototype.forEach.call(nav.children, function (a) {
@@ -1279,13 +1339,15 @@
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     $('topTitle').textContent = page.title;
-    document.title = page.title + ' — Берестейський, 125';
+    document.title = page.id === pages[0].id ? 'Берестейський, 125 — сайт будинку' : page.title + ' — Берестейський, 125';
     setMenu(false);
-    if (h === page.id) window.scrollTo(0, 0);
+    if (target) setTimeout(function () { target.scrollIntoView({ block: 'start' }); }, 0);
+    else if (h === page.id) window.scrollTo(0, 0);
     liveForPage(page.id);
   }
   window.addEventListener('hashchange', route);
 
+  renderHome();
   renderStations();
   renderGroups('contactsBox', SC.contacts, contactRow);
   renderGroups('channelsBox', SC.channels, linkRow);
