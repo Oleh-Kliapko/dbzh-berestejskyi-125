@@ -2,6 +2,8 @@ window.SITE_CONFIG = {
   // Посилання на веб-застосунок Google Apps Script (див. README).
   // Поки воно порожнє, сайт показує знімок даних з data.json.
   dataUrl: 'https://script.google.com/macros/s/AKfycbwzdTRp6cQCEb-S37KgKNVNj6O-XZafb_RjkgG6RQNUR21rQBngQ4cZlQwVSXbYgm4B/exec',
+  // Живі дані станції опалення з Deye Cloud (окремий скрипт DeyeProxy.gs). Порожньо — блок не показується.
+  deyeUrl: '',
 
   // Під'їзди: діапазони квартир (включно). Блок «По під'їздах» рахується з них.
   entrances: [

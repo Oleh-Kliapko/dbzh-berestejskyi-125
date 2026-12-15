@@ -15,6 +15,9 @@ window.SITE_CONTENT = {
 		{
 			icon: "🔥",
 			title: "ДБЖ насосів опалення та гарячої води",
+			live: true, // сюди підставляються живі дані з Deye Cloud
+			capacityKwh: 64,
+			minSoc: 10,
 			state: "ok",
 			stateText: "Працює з 14.12.2026",
 			place: "ІТП будинку",

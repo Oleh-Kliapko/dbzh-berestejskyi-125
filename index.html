@@ -286,6 +286,28 @@
   .txt p { margin: 0 0 8px; }
   .txt ul, .txt ol { margin: 0 0 4px; padding-left: 20px; }
   .txt li { margin-bottom: 4px; }
+
+  .live { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 4px 0 12px; }
+  .live-top { display: flex; align-items: center; gap: 10px; }
+  .live-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--muted); }
+  .live.lv-on .live-dot { background: var(--paid); }
+  .live.lv-off .live-dot { background: var(--plan); animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .live-state { font-weight: 700; }
+  .live-upd { font-size: 12px; color: var(--muted); margin: 2px 0 10px 20px; }
+  .soc { display: flex; align-items: baseline; gap: 8px; }
+  .soc b { font-size: 34px; line-height: 1; }
+  .soc span { color: var(--muted); font-size: 13px; }
+  .soc-bar { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 8px 0 12px; }
+  .soc-bar i { display: block; height: 100%; background: var(--paid); border-radius: 999px; transition: width .4s; }
+  .soc-bar i.low { background: var(--refused); }
+  .soc-bar i.mid { background: var(--plan); }
+  .live-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+  .live-grid div { background: var(--bg); border-radius: 10px; padding: 8px 10px; }
+  .live-grid small { display: block; color: var(--muted); font-size: 12px; }
+  .live-grid b { font-size: 17px; }
+  .live-warn { font-size: 13px; color: var(--plan-text); margin: 10px 0 0; }
+  .live-off { font-size: 14px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -909,6 +931,77 @@
 
   // ---------- Сайт будинку: меню, сторінки, розділи ----------
   var SC = window.SITE_CONTENT || {};
+  // ---------- Живі дані станції (Deye Cloud через DeyeProxy.gs) ----------
+  var DEYE_URL = (window.SITE_CONFIG && window.SITE_CONFIG.deyeUrl) || '';
+  var liveTimer = null;
+  function liveStation() { return ((window.SITE_CONTENT || {}).stations || []).filter(function (x) { return x.live; })[0] || {}; }
+  function kw(w) { return (Math.abs(w) / 1000).toLocaleString('uk-UA', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + ' кВт'; }
+  function hhmm(d) { return d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }); }
+  function renderLive(res) {
+    var box = $('liveBox'); if (!box) return;
+    box.textContent = '';
+    box.className = 'live';
+    var d = res && res.ok && res.station;
+    if (!d || d.batterySOC == null) {
+      box.appendChild(el('div', 'live-off', 'Живі дані тимчасово недоступні — хмара Deye не відповідає. Станція при цьому працює як звичайно.'));
+      return;
+    }
+    var soc = Number(d.batterySOC);
+    var load = Number(d.consumptionPower) || 0;
+    var dis = Number(d.dischargePower) || 0;
+    var chg = Number(d.chargePower) || 0;
+    var bp = Number(d.batteryPower) || 0;
+    if (!chg && !dis) { if (bp < 0) chg = -bp; else dis = bp; }
+    var wire = d.wirePower;
+    var gridOn = wire != null ? Number(wire) > 50 : dis < load * 0.5;
+    var state, cls;
+    if (gridOn) { state = chg > 50 ? 'Світло є · батареї заряджаються' : 'Світло є · працює від мережі'; cls = 'lv-on'; }
+    else { state = 'Світла немає · живлення від батарей'; cls = 'lv-off'; }
+    box.classList.add(cls);
+
+    var top = el('div', 'live-top');
+    top.appendChild(el('span', 'live-dot'));
+    top.appendChild(el('span', 'live-state', state));
+    var upd = d.lastUpdateTime ? new Date(Number(d.lastUpdateTime) * 1000) : null;
+    box.appendChild(top);
+    if (upd) box.appendChild(el('div', 'live-upd', 'Дані на ' + hhmm(upd) + ' · оновлюються раз на 3–5 хв'));
+
+    var sw = el('div', 'soc');
+    sw.appendChild(el('b', 'num', soc + '%'));
+    sw.appendChild(el('span', null, 'заряд батарей'));
+    box.appendChild(sw);
+    var bar = el('div', 'soc-bar'); var fill = el('i', soc < 30 ? 'low' : soc < 60 ? 'mid' : null);
+    fill.style.width = Math.max(0, Math.min(100, soc)) + '%'; bar.appendChild(fill); box.appendChild(bar);
+
+    var g = el('div', 'live-grid num');
+    function cell(t, v) { var x = el('div'); x.appendChild(el('small', null, t)); x.appendChild(el('b', null, v)); g.appendChild(x); }
+    cell('Споживання насосів', kw(load));
+    if (chg > 50) cell('Заряд батарей', kw(chg));
+    else if (dis > 50) cell('Віддають батареї', kw(dis));
+    var ls = liveStation();
+    if (!gridOn && load > 100 && ls.capacityKwh) {
+      var left = (soc - (ls.minSoc || 10)) / 100 * ls.capacityKwh / (load / 1000);
+      if (left > 0) {
+        var hh = Math.floor(left), mm = Math.round((left - hh) * 60 / 10) * 10;
+        if (mm === 60) { hh++; mm = 0; }
+        cell('Вистачить ще', '≈ ' + (hh ? hh + ' год' : '') + (mm ? ' ' + mm + ' хв' : ''));
+      }
+    }
+    box.appendChild(g);
+    if (upd && Date.now() - upd.getTime() > 60 * 60 * 1000)
+      box.appendChild(el('p', 'live-warn', 'Дані давно не оновлювались — можливо, станція тимчасово без інтернету.'));
+  }
+  function loadLive() {
+    if (!DEYE_URL || !$('liveBox')) return;
+    fetch(DEYE_URL, { cache: 'no-store' }).then(function (r) { return r.json(); })
+      .then(renderLive).catch(function () { renderLive(null); });
+  }
+  function liveForPage(id) {
+    clearInterval(liveTimer); liveTimer = null;
+    if (id !== 'stantsii' || !DEYE_URL) return;
+    loadLive();
+    liveTimer = setInterval(function () { if (!document.hidden) loadLive(); }, 3 * 60 * 1000);
+  }
   var pages = (SC.nav || [{ id: 'zbory', icon: '💰', title: 'Збори' }]).filter(function (n) { return $('page-' + n.id); });
 
   function txt(tag, cls, t) { return el(tag, cls, t); }
@@ -932,7 +1025,8 @@
         s.facts.forEach(function (f) { var d = el('div'); d.appendChild(el('dt', null, f[0])); d.appendChild(el('dd', null, f[1])); dl.appendChild(d); });
         c.appendChild(dl);
       }
-      if (s.note) c.appendChild(el('p', 'st-note', s.note));
+      if (s.live && DEYE_URL) { var lv = el('div', 'live'); lv.id = 'liveBox'; lv.appendChild(el('div', 'live-off', 'Завантажуємо живі дані…')); c.insertBefore(lv, c.children[1] || null); }
+      else if (s.note) c.appendChild(el('p', 'st-note', s.note));
       if (s.link) { var p = el('p', 'st-note'); var a = el('a', null, s.link.text); a.href = s.link.href; p.appendChild(a); c.appendChild(p); }
       box.appendChild(c);
     });
@@ -1027,6 +1121,7 @@
     document.title = page.title + ' — Берестейський, 125';
     setMenu(false);
     if (h === page.id) window.scrollTo(0, 0);
+    liveForPage(page.id);
   }
   window.addEventListener('hashchange', route);
 
