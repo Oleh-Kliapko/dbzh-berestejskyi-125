@@ -114,3 +114,22 @@ function test() {
   Logger.log('Що побачить сайт:');
   Logger.log(JSON.stringify(sanitize_(api_('/station/latest', { stationId: stationId_() })), null, 2));
 }
+
+/** Розвідка: які пристрої є на станції і які показники віддає інвертор. Запустіть вручну. */
+function test2() {
+  var st = api_('/station/device', { stationIds: [stationId_()], page: 1, size: 20 });
+  var devs = st.deviceListItems || firstArray_(st) || [];
+  Logger.log('Пристрої станції:');
+  devs.forEach(function (d) {
+    Logger.log('  ' + d.deviceType + '  SN=' + d.deviceSn + '  онлайн=' + d.connectStatus);
+  });
+  var sns = devs.map(function (d) { return String(d.deviceSn); }).slice(0, 10);
+  if (!sns.length) return;
+  var lt = api_('/device/latest', { deviceList: sns });
+  (lt.deviceDataList || []).forEach(function (dd) {
+    Logger.log('==== ' + dd.deviceSn + ' (' + (dd.deviceType || '') + '), показників: ' + (dd.dataList || dd.itemList || []).length);
+    (dd.dataList || dd.itemList || []).forEach(function (it) {
+      Logger.log(it.key + ' = ' + it.value + ' ' + (it.unit || ''));
+    });
+  });
+}
