@@ -308,6 +308,34 @@
   .live-grid b { font-size: 17px; }
   .live-warn { font-size: 13px; color: var(--plan-text); margin: 10px 0 0; }
   .live-off { font-size: 14px; color: var(--muted); }
+
+  .live-upd.bad { color: var(--refused); font-weight: 600; }
+  .live-grid small + b + small { margin-top: 2px; }
+  .phases { margin-top: 12px; }
+  .phases > small, .chart-h small { color: var(--muted); font-size: 12px; }
+  .ph-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .ph { background: var(--bg); border-radius: 8px; padding: 5px 10px; font-weight: 600; font-size: 15px; }
+  .ph i { font-style: normal; color: var(--muted); font-weight: 500; font-size: 12px; }
+  .ph.off { color: var(--refused); }
+  .ph.warn { color: var(--plan-text); }
+  .chart { margin-top: 14px; }
+  .chart-h { display: flex; justify-content: space-between; align-items: center; }
+  .chart-key { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
+  .chart-key i { width: 12px; height: 10px; border-radius: 2px; background: var(--plan-soft); display: inline-block; }
+  .chart-svg { position: relative; margin-top: 4px; touch-action: pan-y; }
+  .chart-svg svg { display: block; }
+  .c-off { fill: var(--plan-soft); }
+  .c-grid { stroke: var(--line); stroke-width: 1; }
+  .c-lab { fill: var(--muted); font-size: 11px; font-family: inherit; }
+  .c-line { fill: none; stroke: var(--paid); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .c-cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+  .c-dot { fill: var(--paid); stroke: var(--card); stroke-width: 2; }
+  .chart-lbl.on { color: var(--text); font-weight: 600; }
+  .alerts { margin-top: 12px; display: grid; gap: 4px; }
+  .al-h { font-size: 14px; font-weight: 600; }
+  .al-h.ok { color: var(--paid); }
+  .al-h.bad { color: var(--refused); }
+  .al-i { font-size: 13px; color: var(--muted); padding-left: 22px; }
 </style>
 </head>
 <body>
@@ -937,6 +965,10 @@
   function liveStation() { return ((window.SITE_CONTENT || {}).stations || []).filter(function (x) { return x.live; })[0] || {}; }
   function kw(w) { return (Math.abs(w) / 1000).toLocaleString('uk-UA', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + ' кВт'; }
   function hhmm(d) { return d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }); }
+  function durText(min) {
+    var h = Math.floor(min / 60), m = Math.round(min % 60);
+    return (h ? h + ' год' : '') + (h && m ? ' ' : '') + (m || !h ? m + ' хв' : '');
+  }
   function renderLive(res) {
     var box = $('liveBox'); if (!box) return;
     box.textContent = '';
@@ -946,25 +978,38 @@
       box.appendChild(el('div', 'live-off', 'Живі дані тимчасово недоступні — хмара Deye не відповідає. Станція при цьому працює як звичайно.'));
       return;
     }
+    var det = res.details || {}, hist = res.history || null, al = res.alerts || null;
     var soc = Number(d.batterySOC);
     var load = Number(d.consumptionPower) || 0;
     var dis = Number(d.dischargePower) || 0;
     var chg = Number(d.chargePower) || 0;
     var bp = Number(d.batteryPower) || 0;
     if (!chg && !dis) { if (bp < 0) chg = -bp; else dis = bp; }
-    var wire = d.wirePower;
-    var gridOn = wire != null ? Number(wire) > 50 : dis < load * 0.5;
+
+    // Чи є світло: спершу напруга фаз мережі, інакше потік з мережі
+    var gv = det.phases && det.phases.grid, gridOn, missing = [];
+    if (gv && gv.some(function (v) { return v != null; })) {
+      gv.forEach(function (v, i) { if (!(v > 100)) missing.push('L' + (i + 1)); });
+      gridOn = missing.length < 3;
+    } else {
+      var wire = d.wirePower;
+      gridOn = wire != null ? Number(wire) > 50 : dis < load * 0.5;
+    }
     var state, cls;
-    if (gridOn) { state = chg > 50 ? 'Світло є · батареї заряджаються' : 'Світло є · працює від мережі'; cls = 'lv-on'; }
+    if (gridOn && missing.length) { state = 'Світло є частково · немає ' + missing.join(', '); cls = 'lv-off'; }
+    else if (gridOn) { state = chg > 50 ? 'Світло є · батареї заряджаються' : 'Світло є · працює від мережі'; cls = 'lv-on'; }
     else { state = 'Світла немає · живлення від батарей'; cls = 'lv-off'; }
     box.classList.add(cls);
 
     var top = el('div', 'live-top');
     top.appendChild(el('span', 'live-dot'));
     top.appendChild(el('span', 'live-state', state));
-    var upd = d.lastUpdateTime ? new Date(Number(d.lastUpdateTime) * 1000) : null;
     box.appendChild(top);
-    if (upd) box.appendChild(el('div', 'live-upd', 'Дані на ' + hhmm(upd) + ' · оновлюються раз на 3–5 хв'));
+    var upd = d.lastUpdateTime ? new Date(Number(d.lastUpdateTime) * 1000) : null;
+    var stale = upd && Date.now() - upd.getTime() > 20 * 60 * 1000;
+    if (upd) box.appendChild(el('div', 'live-upd' + (stale ? ' bad' : ''),
+      stale ? '⚠ Станція не на зв’язку з ' + hhmm(upd) + ' — показано останні отримані дані'
+            : 'Станція на зв’язку · дані на ' + hhmm(upd)));
 
     var sw = el('div', 'soc');
     sw.appendChild(el('b', 'num', soc + '%'));
@@ -974,22 +1019,137 @@
     fill.style.width = Math.max(0, Math.min(100, soc)) + '%'; bar.appendChild(fill); box.appendChild(bar);
 
     var g = el('div', 'live-grid num');
-    function cell(t, v) { var x = el('div'); x.appendChild(el('small', null, t)); x.appendChild(el('b', null, v)); g.appendChild(x); }
+    function cell(t, v, sub) { var x = el('div'); x.appendChild(el('small', null, t)); x.appendChild(el('b', null, v)); if (sub) x.appendChild(el('small', null, sub)); g.appendChild(x); }
     cell('Споживання насосів', kw(load));
     if (chg > 50) cell('Заряд батарей', kw(chg));
     else if (dis > 50) cell('Віддають батареї', kw(dis));
     var ls = liveStation();
     if (!gridOn && load > 100 && ls.capacityKwh) {
       var left = (soc - (ls.minSoc || 10)) / 100 * ls.capacityKwh / (load / 1000);
-      if (left > 0) {
-        var hh = Math.floor(left), mm = Math.round((left - hh) * 60 / 10) * 10;
-        if (mm === 60) { hh++; mm = 0; }
-        cell('Вистачить ще', '≈ ' + (hh ? hh + ' год' : '') + (mm ? ' ' + mm + ' хв' : ''));
-      }
+      if (left > 0) cell('Вистачить ще', '≈ ' + durText(Math.round(left * 6) * 10));
+    }
+    if (hist && hist.offTodayMin != null)
+      cell('Без світла сьогодні', hist.offTodayMin ? durText(hist.offTodayMin) : 'не було',
+        hist.outagesToday ? hist.outagesToday + ' ' + plural(hist.outagesToday, 'відключення', 'відключення', 'відключень') : null);
+    if (det.battTemp) {
+      var t = det.battTemp;
+      cell('Температура батарей', (t.min === t.max ? t.min : t.min + '…' + t.max) + ' °C');
     }
     box.appendChild(g);
-    if (upd && Date.now() - upd.getTime() > 60 * 60 * 1000)
-      box.appendChild(el('p', 'live-warn', 'Дані давно не оновлювались — можливо, станція тимчасово без інтернету.'));
+
+    // Напруга по фазах
+    if (gv) {
+      var ph = el('div', 'phases');
+      ph.appendChild(el('small', null, 'Напруга мережі'));
+      var row = el('div', 'ph-row num');
+      gv.forEach(function (v, i) {
+        var bad = !(v > 100), warn = !bad && (v < 207 || v > 253);
+        var c = el('span', 'ph' + (bad ? ' off' : warn ? ' warn' : ''));
+        c.appendChild(el('i', null, 'L' + (i + 1)));
+        c.appendChild(document.createTextNode(bad ? ' немає' : ' ' + Math.round(v) + ' В'));
+        row.appendChild(c);
+      });
+      ph.appendChild(row);
+      box.appendChild(ph);
+    }
+
+    // Графік заряду за добу
+    if (hist && hist.series && hist.series.length > 3) box.appendChild(socChart(hist.series));
+
+    // Попередження
+    var warns = [];
+    if (det.battTemp && det.battTemp.min < 5)
+      warns.push(det.battTemp.min <= 0 ? 'Батареї замерзли: нижче 0 °C вони не заряджаються.' : 'Холодно: біля 0 °C батареї заряджаються повільніше.');
+    if (det.battAlarms) warns.push('Батареї повідомляють про помилку — перевірте в Deye Cloud.');
+    var alBox = el('div', 'alerts');
+    if (al && al.count) {
+      alBox.appendChild(el('div', 'al-h bad', '🚨 Попередження інвертора за добу: ' + al.count));
+      (al.items || []).forEach(function (a) {
+        var tt = a.time ? new Date(Number(a.time) > 1e12 ? Number(a.time) : Number(a.time) * 1000) : null;
+        alBox.appendChild(el('div', 'al-i', (tt && !isNaN(tt) ? hhmm(tt) + ' · ' : '') + a.text));
+      });
+    } else if (al) {
+      alBox.appendChild(el('div', 'al-h ok', '✓ Попереджень за добу немає'));
+    }
+    warns.forEach(function (w) { alBox.appendChild(el('div', 'al-h bad', '⚠ ' + w)); });
+    if (alBox.childNodes.length) box.appendChild(alBox);
+  }
+  function plural(n, one, few, many) {
+    var a = n % 10, b = n % 100;
+    return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? few : many;
+  }
+
+  // ---- Графік: заряд батарей за 24 год, смуги — коли не було світла ----
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function sv(tag, attrs) { var e = document.createElementNS(SVGNS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
+  function socChart(series) {
+    var wrap = el('div', 'chart');
+    var head = el('div', 'chart-h');
+    var hl = el('small', 'chart-lbl', 'Заряд батарей за добу'); head.appendChild(hl);
+    var key = el('span', 'chart-key'); key.appendChild(el('i')); key.appendChild(document.createTextNode('без світла'));
+    head.appendChild(key);
+    wrap.appendChild(head);
+    var holder = el('div', 'chart-svg');
+    wrap.appendChild(holder);
+
+    function draw() {
+      var W = holder.clientWidth || 320, H = 132, L = 40, R = 6, T = 6, B = 20;
+      var old = holder.querySelector('svg'); if (old) old.remove();
+      var t1 = Math.floor(Date.now() / 1000), t0 = t1 - 24 * 3600;
+      var x = function (t) { return L + (t - t0) / (t1 - t0) * (W - L - R); };
+      var y = function (v) { return T + (100 - v) / 100 * (H - T - B); };
+      var s = sv('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Заряд батарей за останні 24 години' });
+      // смуги без світла
+      for (var i = 0; i < series.length; i++) {
+        if (!series[i][2]) continue;
+        var j = i; while (j + 1 < series.length && series[j + 1][2] && series[j + 1][0] - series[j][0] <= 900) j++;
+        var xa = x(series[i][0]), xb = x(j + 1 < series.length ? series[j + 1][0] : series[j][0] + 300);
+        s.appendChild(sv('rect', { x: xa, y: T, width: Math.max(2, xb - xa), height: H - T - B, 'class': 'c-off' }));
+        i = j;
+      }
+      [0, 50, 100].forEach(function (v) {
+        s.appendChild(sv('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), 'class': 'c-grid' }));
+        var lb = sv('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end', 'class': 'c-lab' }); lb.textContent = v + '%'; s.appendChild(lb);
+      });
+      // підписи годин кожні 6 год
+      var dt = new Date(t0 * 1000); dt.setMinutes(0, 0, 0);
+      for (var tt = dt.getTime() / 1000 + 3600; tt < t1; tt += 3600) {
+        var hr = new Date(tt * 1000).getHours();
+        if (hr % 6) continue;
+        var tx = sv('text', { x: x(tt), y: H - 5, 'text-anchor': 'middle', 'class': 'c-lab' }); tx.textContent = (hr < 10 ? '0' : '') + hr + ':00'; s.appendChild(tx);
+      }
+      // лінія заряду (розрив, якщо даних немає понад 30 хв)
+      var dPath = '', prev = null;
+      series.forEach(function (p) {
+        dPath += (prev && p[0] - prev[0] <= 1800 ? 'L' : 'M') + x(p[0]).toFixed(1) + ' ' + y(p[1]).toFixed(1);
+        prev = p;
+      });
+      s.appendChild(sv('path', { d: dPath, 'class': 'c-line' }));
+      var cross = sv('line', { y1: T, y2: H - B, 'class': 'c-cross', visibility: 'hidden' });
+      var dot = sv('circle', { r: 4, 'class': 'c-dot', visibility: 'hidden' });
+      s.appendChild(cross); s.appendChild(dot);
+      var hit = sv('rect', { x: L, y: 0, width: W - L - R, height: H, fill: 'transparent' });
+      s.appendChild(hit);
+      function show(ev) {
+        var r = s.getBoundingClientRect(), px = ev.clientX - r.left;
+        var t = t0 + (px - L) / (W - L - R) * (t1 - t0), best = null;
+        series.forEach(function (p) { if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p; });
+        if (!best) return;
+        var bx = x(best[0]), by = y(best[1]);
+        cross.setAttribute('x1', bx); cross.setAttribute('x2', bx); cross.setAttribute('visibility', 'visible');
+        dot.setAttribute('cx', bx); dot.setAttribute('cy', by); dot.setAttribute('visibility', 'visible');
+        hl.textContent = hhmm(new Date(best[0] * 1000)) + ' · заряд ' + Math.round(best[1]) + '% · ' + (best[2] ? 'без світла' : 'світло є');
+        hl.classList.add('on');
+      }
+      function hide() { cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); hl.textContent = 'Заряд батарей за добу'; hl.classList.remove('on'); }
+      hit.addEventListener('pointermove', show);
+      hit.addEventListener('pointerdown', show);
+      hit.addEventListener('pointerleave', hide);
+      holder.appendChild(s);
+    }
+    requestAnimationFrame(draw);
+    var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { if (holder.isConnected) draw(); }, 150); });
+    return wrap;
   }
   function loadLive() {
     if (!DEYE_URL || !$('liveBox')) return;

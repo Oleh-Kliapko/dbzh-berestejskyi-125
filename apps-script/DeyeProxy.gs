@@ -86,21 +86,169 @@ function sanitize_(j) {
   return out;
 }
 
+var TZ = 'Europe/Kiev';
+var INVERTER_TYPES = /INVERTER/i;
+
+function num_(v) { var n = parseFloat(v); return isNaN(n) ? null : n; }
+function items_(dd) {
+  var m = {};
+  (dd.dataList || dd.itemList || []).forEach(function (it) { m[String(it.key).trim()] = it.value; });
+  return m;
+}
+function kyivMidnight_(d) {
+  var day = Utilities.formatDate(d, TZ, 'yyyy-MM-dd');
+  var off = Utilities.formatDate(d, TZ, 'Z'); // +0200
+  return { day: day, ms: Date.parse(day + 'T00:00:00' + off.slice(0, 3) + ':' + off.slice(3)) };
+}
+
+// Пристрої станції: кешуємо на 6 год (склад не змінюється)
+function devices_() {
+  var cache = CacheService.getScriptCache();
+  var hit = cache.get('devices');
+  if (hit) return JSON.parse(hit);
+  var st = api_('/station/device', { stationIds: [stationId_()], page: 1, size: 20 });
+  var list = (st.deviceListItems || firstArray_(st) || []).map(function (d) {
+    return { sn: String(d.deviceSn), type: String(d.deviceType || '') };
+  });
+  cache.put('devices', JSON.stringify(list), 6 * 3600);
+  return list;
+}
+
+// Живі детальні дані: фази, температура батарей, аварійні коди, зв'язок
+function details_() {
+  var devs = devices_();
+  var inv = devs.filter(function (d) { return INVERTER_TYPES.test(d.type); })[0];
+  var batts = devs.filter(function (d) { return /BATTERY/i.test(d.type) && /^[0-9A-F]{10,}$/i.test(d.sn) && !/BM\d+$/i.test(d.sn); });
+  var sns = [inv && inv.sn].concat(batts.map(function (b) { return b.sn; })).filter(Boolean).slice(0, 10);
+  var lt = api_('/device/latest', { deviceList: sns });
+  var out = { battTemp: null, battAlarms: 0, phases: null };
+  var tmin = null, tmax = null;
+  (lt.deviceDataList || []).forEach(function (dd) {
+    var m = items_(dd);
+    if (inv && String(dd.deviceSn) === inv.sn) {
+      out.phases = {
+        grid: [num_(m.GridVoltageL1), num_(m.GridVoltageL2), num_(m.GridVoltageL3)],
+        load: [num_(m.LoadVoltageL1), num_(m.LoadVoltageL2), num_(m.LoadVoltageL3)],
+      };
+      out.gridRelay = m.GridRelayStatus || null;
+      out.dailyConsumption = num_(m.DailyConsumption);
+      out.invTime = dd.collectionTime || null;
+      var bt = num_(m['Temperature- Battery']);
+      if (bt != null && tmin == null) { tmin = tmax = bt; }
+    } else {
+      var lo = num_(m.TemperatureCellMin), hi = num_(m.TemperatureCellMax);
+      if (lo != null) tmin = (tmin == null || lo < tmin) ? lo : tmin;
+      if (hi != null) tmax = (tmax == null || hi > tmax) ? hi : tmax;
+      ['AlarmCode1', 'AlarmCode2', 'AlarmCode3', 'AlarmCode4'].forEach(function (k) {
+        if (m[k] && !/^0+$/.test(String(m[k]).trim())) out.battAlarms++;
+      });
+    }
+  });
+  if (tmin != null) out.battTemp = { min: tmin, max: tmax };
+  return out;
+}
+
+// Історія за 24 год: заряд + чи було світло. Кеш 15 хв.
+function history_() {
+  var cache = CacheService.getScriptCache();
+  var hit = cache.get('history');
+  if (hit) return JSON.parse(hit);
+  var inv = devices_().filter(function (d) { return INVERTER_TYPES.test(d.type); })[0];
+  if (!inv) return null;
+  var now = new Date();
+  var today = kyivMidnight_(now);
+  var yday = kyivMidnight_(new Date(today.ms - 12 * 3600 * 1000));
+  var pts = [];
+  [yday.day, today.day].forEach(function (day) {
+    var h = api_('/device/history', {
+      deviceSn: inv.sn, startAt: day, endAt: day, granularity: 1,
+      measurePoints: ['SOC', 'GridVoltageL1', 'GridVoltageL2', 'GridVoltageL3'],
+    });
+    (h.dataList || firstArray_(h) || []).forEach(function (row) {
+      var m = items_(row);
+      var t = Number(row.time);
+      if (t > 1e12) t = Math.round(t / 1000);
+      var soc = num_(m.SOC);
+      if (!t || soc == null) return;
+      var g = [num_(m.GridVoltageL1), num_(m.GridVoltageL2), num_(m.GridVoltageL3)];
+      var off = g.every(function (v) { return v == null || v < 100; }) ? 1 : 0;
+      pts.push([t, soc, off]);
+    });
+  });
+  pts.sort(function (a, b) { return a[0] - b[0]; });
+  var since = Math.floor(now.getTime() / 1000) - 24 * 3600;
+  var series = pts.filter(function (p) { return p[0] >= since; });
+  // Скільки сьогодні без світла: інтервали між замірами, max 10 хв на інтервал (щоб дірки в даних не рахувались)
+  var t0 = Math.floor(today.ms / 1000), offSec = 0, outages = 0, prevOff = 0;
+  for (var i = 0; i < pts.length; i++) {
+    var p = pts[i];
+    if (p[0] < t0) { prevOff = p[2]; continue; }
+    if (p[2] && !prevOff) outages++;
+    if (p[2]) {
+      var next = pts[i + 1] ? pts[i + 1][0] : Math.floor(now.getTime() / 1000);
+      offSec += Math.min(Math.max(next - p[0], 0), 600);
+    }
+    prevOff = p[2];
+  }
+  var res = { series: series, offTodayMin: Math.round(offSec / 60), outagesToday: outages };
+  cache.put('history', JSON.stringify(res), 15 * 60);
+  return res;
+}
+
+// Попередження станції за 24 год. Кеш 15 хв.
+function alerts_() {
+  var cache = CacheService.getScriptCache();
+  var hit = cache.get('alerts');
+  if (hit) return JSON.parse(hit);
+  var end = Math.floor(Date.now() / 1000);
+  var r = api_('/station/alertList', { stationId: stationId_(), startTimestamp: end - 24 * 3600, endTimestamp: end, page: 1, size: 20 });
+  var list = firstArray_(r) || [];
+  var items = list.slice(0, 5).map(function (a) {
+    var text = '', time = null;
+    Object.keys(a).forEach(function (k) {
+      if (!text && /name|desc|content|msg|title/i.test(k) && typeof a[k] === 'string' && a[k]) text = a[k];
+      if (!time && /time/i.test(k) && a[k]) time = a[k];
+    });
+    return { text: text || 'Попередження', time: time };
+  });
+  var res = { count: Number(r.total) || list.length, items: items };
+  cache.put('alerts', JSON.stringify(res), 15 * 60);
+  return res;
+}
+
 function latest_() {
   var cache = CacheService.getScriptCache();
-  var hit = cache.get('latest');
+  var hit = cache.get('latest2');
   if (hit) return JSON.parse(hit);
-  var data = sanitize_(api_('/station/latest', { stationId: stationId_() }));
-  data.fetchedAt = new Date().toISOString();
-  cache.put('latest', JSON.stringify(data), CACHE_SEC);
-  return data;
+  var res = { ok: true, errors: [] };
+  res.station = sanitize_(api_('/station/latest', { stationId: stationId_() }));
+  [['details', details_], ['history', history_], ['alerts', alerts_]].forEach(function (x) {
+    try { res[x[0]] = x[1](); } catch (e) { res.errors.push(x[0] + ': ' + String(e.message || e).slice(0, 120)); }
+  });
+  res.fetchedAt = new Date().toISOString();
+  cache.put('latest2', JSON.stringify(res), CACHE_SEC);
+  return res;
 }
 
 function doGet() {
   var res;
-  try { res = { ok: true, station: latest_() }; }
-  catch (e) { res = { ok: false, error: String(e.message || e) }; }
+  try { res = latest_(); }
+  catch (e) { res = { ok: false, error: String(e.message || e).slice(0, 200) }; }
   return ContentService.createTextOutput(JSON.stringify(res)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** Перевірка нової версії: що отримає сайт (без кешу). */
+function test3() {
+  CacheService.getScriptCache().removeAll(['latest2', 'history', 'alerts', 'devices']);
+  var r = latest_();
+  var h = r.history;
+  if (h && h.series) Logger.log('Історія: точок ' + h.series.length + ', перша ' + JSON.stringify(h.series[0]) + ', остання ' + JSON.stringify(h.series[h.series.length - 1]));
+  var copy = JSON.parse(JSON.stringify(r));
+  if (copy.history) copy.history.series = '(' + (h.series || []).length + ' точок)';
+  Logger.log(JSON.stringify(copy, null, 2));
+  var end = Math.floor(Date.now() / 1000);
+  var raw = api_('/station/alertList', { stationId: stationId_(), startTimestamp: end - 7 * 24 * 3600, endTimestamp: end, page: 1, size: 3 });
+  Logger.log('Сирі попередження за 7 днів: ' + JSON.stringify(raw).slice(0, 1500));
 }
 
 /** Запустіть вручну (▶ Run) для перевірки. Журнал не містить ключів і токена. */
