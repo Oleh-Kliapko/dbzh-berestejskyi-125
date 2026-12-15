@@ -1005,7 +1005,8 @@
     top.appendChild(el('span', 'live-dot'));
     top.appendChild(el('span', 'live-state', state));
     box.appendChild(top);
-    var upd = d.lastUpdateTime ? new Date(Number(d.lastUpdateTime) * 1000) : null;
+    var lu = Math.max(Number(d.lastUpdateTime) || 0, Number(det.invTime) || 0);
+    var upd = lu ? new Date(lu * 1000) : null;
     var stale = upd && Date.now() - upd.getTime() > 20 * 60 * 1000;
     if (upd) box.appendChild(el('div', 'live-upd' + (stale ? ' bad' : ''),
       stale ? '⚠ Станція не на зв’язку з ' + hhmm(upd) + ' — показано останні отримані дані'
