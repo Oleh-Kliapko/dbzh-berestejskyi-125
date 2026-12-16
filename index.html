@@ -741,7 +741,8 @@
       box.appendChild(g);
     });
     var extra = $('goalsExtra');
-    extra.textContent = left > 0 ? 'Понад усі цілі зібрано ' + money(left) + '.' : '';
+    var note = window.SITE_CONFIG && window.SITE_CONFIG.surplusNote;
+    extra.textContent = left > 0 ? (note ? note.replace('{left}', money(left)) : 'Понад усі цілі зібрано ' + money(left) + '.') : '';
     extra.classList.toggle('hidden', !(left > 0));
     card.classList.remove('hidden');
   }
