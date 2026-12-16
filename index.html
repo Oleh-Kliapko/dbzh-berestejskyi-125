@@ -357,6 +357,8 @@
   .ht-dyn { font-size: 13px; font-weight: 600; color: var(--paid); margin-top: 2px; }
   .ht-dyn.lv-off { color: var(--plan-text); }
   .exp-done { font-size: 14px; color: var(--paid); font-weight: 600; margin: 6px 0 0; }
+  .nav-sep { border: 0; border-top: 1px solid var(--line); margin: 10px 12px; }
+  .home-sep { grid-column: 1 / -1; border-top: 1px solid var(--line); margin: 4px 0; }
   .home-foot { font-size: 14px; color: var(--muted); }
 </style>
 </head>
@@ -1310,7 +1312,9 @@
     $('homeLead').textContent = hm.lead || '';
     $('homeFoot').textContent = hm.foot || '';
     var box = $('homeTiles'); box.textContent = '';
-    pages.slice(1).forEach(function (n) {
+    (SC.nav || pages).forEach(function (n) {
+      if (n.divider) { box.appendChild(el('div', 'home-sep')); return; }
+      if (pages.indexOf(n) < 1) return;
       var a = el('a', 'home-tile');
       a.href = '#' + n.id;
       a.appendChild(el('span', 'ht-ico', n.icon || '•'));
@@ -1341,7 +1345,9 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setMenu(false); });
 
   var nav = $('nav');
-  pages.forEach(function (n) {
+  (SC.nav || pages).forEach(function (n) {
+    if (n.divider) { nav.appendChild(el('hr', 'nav-sep')); return; }
+    if (pages.indexOf(n) < 0) return;
     var a = el('a');
     a.href = '#' + n.id;
     a.dataset.page = n.id;
