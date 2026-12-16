@@ -127,7 +127,7 @@ window.SITE_CONTENT = {
 					url: "https://t.me/BountyElectricityChat",
 				},
 				{
-					title: "Підгрупи і оперативне сповіщення про відключення",
+					title: "Наша підгрупа ID 127 і оперативне сповіщення про її відключення",
 					url: "https://t.me/subgroups62",
 				},
 			],
