@@ -178,15 +178,18 @@ function history_() {
   pts.sort(function (a, b) { return a[0] - b[0]; });
   var since = Math.floor(now.getTime() / 1000) - 24 * 3600;
   var series = pts.filter(function (p) { return p[0] >= since; });
-  // Скільки сьогодні без світла: інтервали між замірами, max 10 хв на інтервал (щоб дірки в даних не рахувались)
-  var t0 = Math.floor(today.ms / 1000), offSec = 0, outages = 0, prevOff = 0;
+  // Скільки сьогодні без світла. Якщо між двома замірами «без світла» є дірка в даних (логер був офлайн),
+  // вважаємо, що світла не було весь цей час; на межі «без світла → є світло» рахуємо не більше 10 хв.
+  var t0 = Math.floor(today.ms / 1000), nowS = Math.floor(now.getTime() / 1000), offSec = 0, outages = 0, prevOff = 0, first = true;
   for (var i = 0; i < pts.length; i++) {
     var p = pts[i];
     if (p[0] < t0) { prevOff = p[2]; continue; }
+    if (first) { first = false; if (prevOff && p[2]) offSec += p[0] - t0; }
     if (p[2] && !prevOff) outages++;
     if (p[2]) {
-      var next = pts[i + 1] ? pts[i + 1][0] : Math.floor(now.getTime() / 1000);
-      offSec += Math.min(Math.max(next - p[0], 0), 600);
+      var nx = pts[i + 1];
+      var dt = Math.max((nx ? nx[0] : nowS) - p[0], 0);
+      offSec += (nx && nx[2]) ? dt : Math.min(dt, 600);
     }
     prevOff = p[2];
   }
