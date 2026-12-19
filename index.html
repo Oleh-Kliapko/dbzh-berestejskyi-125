@@ -1051,7 +1051,7 @@
         r.promises.slice().sort(function (a, b) { return a.apt - b.apt; }).forEach(function (x) {
           var line = el('div', 'promise-row');
           line.appendChild(el('span', null, 'кв. ' + x.apt));
-          line.appendChild(el('span', 'promise-when', x.topup ? 'доплата' + (x.date ? ' до ' + x.date : '') : (x.date ? 'до ' + x.date : 'дата не вказана')));
+          line.appendChild(el('span', 'promise-when', (x.topup ? 'доплата · ' : '') + (x.date ? 'до ' + x.date : 'дата не вказана')));
           line.appendChild(el('b', null, money(x.amount)));
           pop.appendChild(line);
         });
@@ -1075,7 +1075,7 @@
   }
 
   function promiseLine(x) {
-    return 'кв. ' + x.apt + ' — ' + money(x.amount) + (x.topup ? ', доплата' : '') + (x.date ? ', до ' + x.date : '');
+    return 'кв. ' + x.apt + ' — ' + money(x.amount) + (x.topup ? ', доплата' : '') + (x.date ? ', до ' + x.date : ', дата не вказана');
   }
   document.addEventListener('click', function () {
     document.querySelectorAll('.promise.open').forEach(function (w) { w.classList.remove('open'); w.firstChild.setAttribute('aria-expanded', 'false'); });

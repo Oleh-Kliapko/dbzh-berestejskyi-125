@@ -36,6 +36,10 @@ const COLS = {
 const BALLOT_OPTIONS = ['Резерв', 'ДБЖ для води', 'Шлагбаум', "Ліфти свого під'їзду"];
 const BALLOT_REFUND = 'Повернено';
 const BALLOT_LIFTS = "Ліфти свого під'їзду";
+// Дата обіцяної оплати — стовпець L (або стовпець із такою шапкою). Беремо ЛИШЕ дату:
+// довільний текст із цього стовпця (коментарі про мешканців) на сайт не йде.
+const PLAN_DATE_HEADER = 'Дата обіцянки';
+const PLAN_DATE_COL = 12; // L
 const ENTRANCES = [[1, 1, 23], [2, 24, 56], [3, 57, 102], [4, 103, 185]];
 
 // Таблиця витрат: підписи шапки; читаємо рядки під нею до «Залишок…» або порожнього
@@ -83,6 +87,16 @@ function buildData_() {
   const head = text[headerRow].map(c => c.trim());
   const col = {};
   Object.keys(COLS).forEach(k => (col[k] = head.indexOf(COLS[k])));
+
+  let planDateCol = head.indexOf(PLAN_DATE_HEADER);
+  if (planDateCol < 0) planDateCol = PLAN_DATE_COL - 1 - range.getColumn() + 1;
+  const planDate = i => {
+    if (planDateCol < 0) return '';
+    const v = raw[i][planDateCol];
+    if (v instanceof Date) return Utilities.formatDate(v, tz, 'dd.MM');
+    const m = String(v || '').trim().match(/^(\d{1,2})\.(\d{1,2})(?:\.\d{2,4})?$/);
+    return m ? ('0' + m[1]).slice(-2) + '.' + ('0' + m[2]).slice(-2) : '';
+  };
 
   const apartments = [];
   const ballots = {
@@ -139,6 +153,7 @@ function buildData_() {
       // але квартира рахується один раз — серед тих, хто вніс
       if (plan !== null) {
         item.plan = plan;
+        item.planDate = planDate(i);
         forecast += plan;
       }
       apartments.push(item);
@@ -149,7 +164,7 @@ function buildData_() {
         apt: apt,
         status: 'planned',
         plan: plan,
-        planDate: note instanceof Date ? Utilities.formatDate(note, tz, 'dd.MM') : '',
+        planDate: planDate(i) || (note instanceof Date ? Utilities.formatDate(note, tz, 'dd.MM') : ''),
       });
       forecast += plan;
       plannedCount++; // квартири, які ще нічого не внесли
