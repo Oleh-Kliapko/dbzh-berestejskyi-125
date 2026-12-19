@@ -756,7 +756,9 @@
   function renderGoals(t, projs) {
     var card = $('goalsCard'), box = $('goalsList');
     box.textContent = '';
-    if (!projs.length) { card.classList.add('hidden'); return; }
+    // Усі цілі профінансовано й оплачено — картка лише дублює «Рух коштів» і «Розподіл залишку»
+    var open = projs.filter(function (pr) { return !(pr.cost > 0 && pr.paid >= pr.cost); });
+    if (!projs.length || !open.length) { card.classList.add('hidden'); return; }
     var left = t.collected, promised = t.forecast || 0, totalCost = 0;
     projs.forEach(function (pr) {
       totalCost += pr.cost;
