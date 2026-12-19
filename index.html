@@ -151,7 +151,8 @@
   .bal-after b { font-size: 16px; }
   .bal-after.ok { background: var(--paid-soft); }
   .bal.flow { margin-top: 4px; }
-  .flow-det > summary { list-style: none; cursor: pointer; border-top: 1px solid var(--line); -webkit-tap-highlight-color: transparent; }
+  .flow-det > summary { list-style: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .bal .flow-det > summary.bal-row { border-top: 1px solid var(--line); }
   .flow-det > summary::-webkit-details-marker { display: none; }
   .flow-det > summary span { color: var(--text); white-space: nowrap; }
   .flow-det > summary span::after {
@@ -455,7 +456,7 @@
     <div class="bal flow num">
       <div class="bal-row"><span>Зібрано</span><b id="flowIn"></b></div>
       <details class="flow-det" id="flowDet">
-        <summary class="bal-row"><span>Витрачено <em class="flow-hint">розшифровка</em></span><b id="flowOut"></b></summary>
+        <summary class="bal-row" title="Показати розшифровку"><span>Витрачено</span><b id="flowOut"></b></summary>
         <div class="flow-inner">
           <div id="expMain">
             <h3 class="exp-sub exp-first" id="expTitle"></h3>
