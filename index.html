@@ -150,6 +150,21 @@
   .bal-after { margin-top: 10px; border-radius: 12px; padding: 10px 12px; font-size: 14px; }
   .bal-after b { font-size: 16px; }
   .bal-after.ok { background: var(--paid-soft); }
+  .bal.flow { margin-top: 4px; }
+  .flow-det > summary { list-style: none; cursor: pointer; border-top: 1px solid var(--line); -webkit-tap-highlight-color: transparent; }
+  .flow-det > summary::-webkit-details-marker { display: none; }
+  .flow-det > summary span { color: var(--text); white-space: nowrap; }
+  .flow-det > summary span::after {
+    content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 8px;
+    border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
+    transform: rotate(45deg) translateY(-3px); transition: transform .2s;
+  }
+  .flow-det[open] > summary span::after { transform: rotate(-135deg) translateY(-1px); }
+  .flow-det > summary:focus-visible { outline: 2px solid var(--paid); outline-offset: 2px; border-radius: 6px; }
+  .flow-hint { font-style: normal; font-size: 13px; color: var(--muted); margin-left: 6px; }
+  .flow-det[open] .flow-hint { display: none; }
+  .flow-inner { background: var(--card); border-radius: 12px; padding: 12px; margin: 2px -6px 10px; }
+  .flow-inner .ent-legend { margin-bottom: 0; }
   .bar.split { gap: 2px; height: 16px; margin: 12px 0 4px; background: transparent; }
   .bar.split i { flex: none; min-width: 0; }
   .bar.split i:first-child { border-radius: 999px 0 0 999px; }
@@ -436,26 +451,35 @@
   </section>
 
   <section class="card hidden" id="expCard">
-    <h2>Витрати</h2>
-    <div id="expMain">
-      <h3 class="exp-sub exp-first" id="expTitle"></h3>
-      <p class="exp-note" id="expNote"></p>
-      <div class="bar stages" id="expBar" aria-hidden="true"></div>
-      <div class="stage-labels" id="expLabels" aria-hidden="true"></div>
-      <table class="exp num">
-        <tbody id="expRows"></tbody>
-        <tfoot><tr><td>Разом</td><td class="r" id="expTotal"></td></tr></tfoot>
-      </table>
-      <div class="exp-other hidden" id="expOther">
-        <h3 class="exp-sub">Інші витрати</h3>
-        <table class="exp num"><tbody id="expOtherRows"></tbody></table>
-      </div>
-    </div>
-    <div id="expMore"></div>
-    <div class="bal num" id="expBal"></div>
-    <div class="legend ent-legend">
-      <span style="--c: var(--paid)">Сплачено</span>
-      <span style="--c: repeating-linear-gradient(-45deg, var(--plan) 0 3px, var(--plan-soft) 3px 6px)">Заплановано</span>
+    <h2>Рух коштів</h2>
+    <div class="bal flow num">
+      <div class="bal-row"><span>Зібрано</span><b id="flowIn"></b></div>
+      <details class="flow-det" id="flowDet">
+        <summary class="bal-row"><span>Витрачено <em class="flow-hint">розшифровка</em></span><b id="flowOut"></b></summary>
+        <div class="flow-inner">
+          <div id="expMain">
+            <h3 class="exp-sub exp-first" id="expTitle"></h3>
+            <p class="exp-note" id="expNote"></p>
+            <div class="bar stages" id="expBar" aria-hidden="true"></div>
+            <div class="stage-labels" id="expLabels" aria-hidden="true"></div>
+            <table class="exp num">
+              <tbody id="expRows"></tbody>
+              <tfoot><tr><td>Разом</td><td class="r" id="expTotal"></td></tr></tfoot>
+            </table>
+            <div class="exp-other hidden" id="expOther">
+              <h3 class="exp-sub">Інші витрати</h3>
+              <table class="exp num"><tbody id="expOtherRows"></tbody></table>
+            </div>
+          </div>
+          <div id="expMore"></div>
+          <div class="legend ent-legend">
+            <span style="--c: var(--paid)">Сплачено</span>
+            <span style="--c: repeating-linear-gradient(-45deg, var(--plan) 0 3px, var(--plan-soft) 3px 6px)">Заплановано</span>
+          </div>
+        </div>
+      </details>
+      <div class="bal-row hidden" id="flowRefRow"><span id="flowRefLabel"></span><b id="flowRef"></b></div>
+      <div class="bal-row total"><span>Залишок коштів</span><b id="flowLeft"></b></div>
     </div>
   </section>
 
@@ -856,31 +880,18 @@
       more.appendChild(wrap);
     });
 
-    var bal = $('expBal');
-    bal.textContent = '';
-    var spent = 0, balRows = [['Зібрано', money(t.collected), '']];
-    projs.forEach(function (pr, i) {
-      if (pr === main) {
-        if (pr.stagesPaid) balRows.push(['Сплачено інсталятору' + (projs.length > 1 ? ' (' + (pr.cfg.short || pr.cfg.title) + ')' : ''), '− ' + money(pr.stagesPaid), '']);
-        if (pr.othersPaid) balRows.push(['Інші витрати', '− ' + money(pr.othersPaid), '']);
-      } else if (pr.paid) {
-        balRows.push(['Витрати: ' + (pr.cfg.short || pr.cfg.title), '− ' + money(pr.paid), '']);
-      }
-      spent += pr.paid;
-    });
-    var refunded = refundedSum();
+    var spent = 0;
+    projs.forEach(function (pr) { spent += pr.paid; });
+    $('flowIn').textContent = money(t.collected);
+    $('flowOut').textContent = '− ' + money(spent);
+    var refunded = refundedSum(), refRow = $('flowRefRow');
     if (refunded) {
       var rc = data.ballots.refunded.count;
-      balRows.push(['Повернено учасникам' + (rc ? ' (' + apts(rc) + ')' : ''), '− ' + money(refunded), '']);
-      spent += refunded;
+      $('flowRefLabel').textContent = 'Повернено учасникам' + (rc ? ' (' + apts(rc) + ')' : '');
+      $('flowRef').textContent = '− ' + money(refunded);
     }
-    balRows.push(['Залишок коштів', money(t.collected - spent), 'total']);
-    balRows.forEach(function (r) {
-      var row = el('div', 'bal-row' + (r[2] ? ' ' + r[2] : ''));
-      row.appendChild(el('span', null, r[0]));
-      row.appendChild(el('b', null, r[1]));
-      bal.appendChild(row);
-    });
+    refRow.classList.toggle('hidden', !refunded);
+    $('flowLeft').textContent = money(t.collected - spent - refunded);
     card.classList.remove('hidden');
   }
 
