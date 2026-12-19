@@ -108,6 +108,21 @@
   .ent .bar { height: 10px; margin: 6px 0; }
   .bar .x { background: var(--refused); opacity: .55; }
   .ent-foot b { color: var(--text); font-weight: 700; }
+  .ent .bar .f { cursor: help; }
+  .ent-foot { position: relative; }
+  .promise { display: inline; }
+  .promise-btn { font: inherit; color: var(--plan-text); background: none; border: 0; padding: 0; cursor: pointer;
+    border-bottom: 1px dashed currentColor; -webkit-tap-highlight-color: transparent; }
+  .promise-pop { display: none; position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 6px); max-width: 360px;
+    background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .18); font-size: 13px; }
+  .promise:hover .promise-pop, .promise.open .promise-pop, .promise-btn:focus-visible + .promise-pop { display: block; }
+  .promise-title { color: var(--muted); margin-bottom: 4px; }
+  .promise-row { display: flex; gap: 8px; padding: 3px 0; border-top: 1px solid var(--line); }
+  .promise-row:first-of-type { border-top: 0; }
+  .promise-row span:first-child { min-width: 52px; }
+  .promise-when { color: var(--muted); flex: 1; }
+  .promise-row b { white-space: nowrap; }
   .lead { flex: none; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--paid-soft); color: var(--paid); }
   .ent-legend { margin: 10px 0 0; }
 
@@ -977,12 +992,17 @@
     var card = $('entrancesCard');
     if (!list.length) { card.classList.add('hidden'); return; }
     var rows = list.map(function (e) {
-      var r = { e: e, total: e.to - e.from + 1, paid: 0, planned: 0, refused: 0, sum: 0, promised: 0 };
+      var r = { e: e, total: e.to - e.from + 1, paid: 0, planned: 0, refused: 0, sum: 0, promised: 0, promises: [] };
       data.apartments.forEach(function (a) {
         var n = parseInt(a.apt, 10);
         if (!(n >= e.from && n <= e.to)) return;
-        if (a.status === 'paid') { r.paid++; r.sum += a.amount || 0; r.promised += a.plan || 0; }
-        else if (a.status === 'planned') { r.planned++; r.promised += a.plan || 0; }
+        if (a.status === 'paid') {
+          r.paid++; r.sum += a.amount || 0; r.promised += a.plan || 0;
+          if (a.plan) r.promises.push({ apt: n, amount: a.plan, date: a.planDate || '', topup: true });
+        } else if (a.status === 'planned') {
+          r.planned++; r.promised += a.plan || 0;
+          r.promises.push({ apt: n, amount: a.plan || 0, date: a.planDate || '' });
+        }
         else if (a.status === 'refused') r.refused++;
       });
       r.share = (r.paid + r.planned) / r.total;
@@ -1006,10 +1026,12 @@
 
       var bar = el('div', 'bar');
       bar.setAttribute('aria-hidden', 'true');
+      var promiseText = r.promises.slice().sort(function (a, b) { return a.apt - b.apt; }).map(promiseLine).join('\n');
       [['p', r.paid], ['f', r.planned], ['x', r.refused]].forEach(function (s) {
         if (!s[1]) return;
         var i = el('i', s[0]);
         i.style.width = pct(s[1]);
+        if (s[0] === 'f' && promiseText) i.title = 'Обіцяли:\n' + promiseText;
         bar.appendChild(i);
       });
       item.appendChild(bar);
@@ -1017,7 +1039,33 @@
       var foot = el('div', 'ent-foot num');
       foot.appendChild(document.createTextNode('зібрано '));
       foot.appendChild(el('b', null, fmt.format(r.sum) + ' грн'));
-      if (r.promised) foot.appendChild(document.createTextNode(' · +' + fmt.format(r.promised) + ' обіцяно'));
+      if (r.promised) {
+        foot.appendChild(document.createTextNode(' · '));
+        var wrap = el('span', 'promise');
+        var btn = el('button', 'promise-btn', '+' + fmt.format(r.promised) + ' обіцяно');
+        btn.type = 'button';
+        btn.setAttribute('aria-expanded', 'false');
+        var pop = el('div', 'promise-pop');
+        pop.setAttribute('role', 'tooltip');
+        pop.appendChild(el('div', 'promise-title', 'Хто й коли обіцяв'));
+        r.promises.slice().sort(function (a, b) { return a.apt - b.apt; }).forEach(function (x) {
+          var line = el('div', 'promise-row');
+          line.appendChild(el('span', null, 'кв. ' + x.apt));
+          line.appendChild(el('span', 'promise-when', x.topup ? 'доплата' + (x.date ? ' до ' + x.date : '') : (x.date ? 'до ' + x.date : 'дата не вказана')));
+          line.appendChild(el('b', null, money(x.amount)));
+          pop.appendChild(line);
+        });
+        btn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          var on = !wrap.classList.contains('open');
+          document.querySelectorAll('.promise.open').forEach(function (w) { w.classList.remove('open'); w.firstChild.setAttribute('aria-expanded', 'false'); });
+          wrap.classList.toggle('open', on);
+          btn.setAttribute('aria-expanded', String(on));
+        });
+        wrap.appendChild(btn);
+        wrap.appendChild(pop);
+        foot.appendChild(wrap);
+      }
       item.appendChild(foot);
       item.setAttribute('role', 'group');
       item.setAttribute('aria-label', r.e.name + ': беруть участь ' + Math.round(r.share * 100) + '%');
@@ -1025,6 +1073,16 @@
     });
     card.classList.remove('hidden');
   }
+
+  function promiseLine(x) {
+    return 'кв. ' + x.apt + ' — ' + money(x.amount) + (x.topup ? ', доплата' : '') + (x.date ? ', до ' + x.date : '');
+  }
+  document.addEventListener('click', function () {
+    document.querySelectorAll('.promise.open').forEach(function (w) { w.classList.remove('open'); w.firstChild.setAttribute('aria-expanded', 'false'); });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') document.querySelectorAll('.promise.open').forEach(function (w) { w.classList.remove('open'); });
+  });
 
   function renderGrid() {
     var grid = $('grid');
