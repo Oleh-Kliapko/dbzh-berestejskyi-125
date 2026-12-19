@@ -38,6 +38,7 @@
     --notice: #fff7e0;
     --notice-line: #f0d98c;
     --radius: 16px;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -58,6 +59,7 @@
       --refused-x: rgba(242, 139, 130, .6);
       --notice: #2e2914;
       --notice-line: #5e5121;
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b;
     }
   }
   * { box-sizing: border-box; }
@@ -148,6 +150,15 @@
   .bal-after { margin-top: 10px; border-radius: 12px; padding: 10px 12px; font-size: 14px; }
   .bal-after b { font-size: 16px; }
   .bal-after.ok { background: var(--paid-soft); }
+  .bar.split { gap: 2px; height: 16px; margin: 12px 0 4px; background: transparent; }
+  .bar.split i { flex: none; min-width: 0; }
+  .bar.split i:first-child { border-radius: 999px 0 0 999px; }
+  .bar.split i:last-child { border-radius: 0 999px 999px 0; }
+  .bar.split i:only-child { border-radius: 999px; }
+  .split .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; background: var(--c); }
+  .split .sub td { padding: 4px 0 4px 18px; border-top: 0; font-size: 13px; color: var(--muted); }
+  .split .sub td.r { font-weight: 600; color: var(--muted); }
+  .split .zero { color: var(--muted); }
   .bal-after.short { background: var(--plan-soft); }
   .bal-after .meta { margin-top: 2px; }
 
@@ -448,6 +459,14 @@
     </div>
   </section>
 
+  <section class="card hidden" id="splitCard">
+    <h2>Розподіл залишку</h2>
+    <p class="exp-note" id="splitNote"></p>
+    <div class="bar split" id="splitBar" aria-hidden="true"></div>
+    <table class="exp num split"><tbody id="splitRows"></tbody></table>
+    <div class="bal num" id="splitBal"></div>
+  </section>
+
   <section class="card hidden" id="entrancesCard">
     <h2>По під'їздах</h2>
     <p class="ent-note">Відсоток — частка квартир, які внесли або обіцяли внести.</p>
@@ -625,6 +644,7 @@
     var projs = projectData();
     renderGoals(t, projs);
     renderExpenses(t, projs);
+    renderSplit(t, projs);
     renderEntrances();
     renderGrid();
     renderList();
@@ -702,6 +722,12 @@
     });
   }
 
+  // Повернення учасникам — зі стовпця анкет «Повернено»
+  function refundedSum() {
+    var b = data.ballots;
+    return b && b.refunded ? b.refunded.amount || 0 : 0;
+  }
+
   function renderGoals(t, projs) {
     var card = $('goalsCard'), box = $('goalsList');
     box.textContent = '';
@@ -740,6 +766,7 @@
       if (pr.cfg.note) g.appendChild(el('div', 'goal-meta', pr.cfg.note));
       box.appendChild(g);
     });
+    left -= refundedSum();
     var extra = $('goalsExtra');
     var note = window.SITE_CONFIG && window.SITE_CONFIG.surplusNote;
     extra.textContent = left > 0 ? (note ? note.replace('{left}', money(left)) : 'Понад усі цілі зібрано ' + money(left) + '.') : '';
@@ -841,12 +868,92 @@
       }
       spent += pr.paid;
     });
+    var refunded = refundedSum();
+    if (refunded) {
+      var rc = data.ballots.refunded.count;
+      balRows.push(['Повернено учасникам' + (rc ? ' (' + apts(rc) + ')' : ''), '− ' + money(refunded), '']);
+      spent += refunded;
+    }
     balRows.push(['Залишок коштів', money(t.collected - spent), 'total']);
     balRows.forEach(function (r) {
       var row = el('div', 'bal-row' + (r[2] ? ' ' + r[2] : ''));
       row.appendChild(el('span', null, r[0]));
       row.appendChild(el('b', null, r[1]));
       bal.appendChild(row);
+    });
+    card.classList.remove('hidden');
+  }
+
+  // Розподіл залишку за анкетами (лише підсумки, без того, хто що обрав)
+  function renderSplit(t, projs) {
+    var card = $('splitCard'), b = data.ballots;
+    if (!b || !b.options) { card.classList.add('hidden'); return; }
+    var spent = 0;
+    projs.forEach(function (pr) { spent += pr.paid; });
+    var rest = Math.max(t.collected - spent, 0);
+    var refunded = (b.refunded && b.refunded.amount) || 0, refCount = (b.refunded && b.refunded.count) || 0;
+    var allocated = 0;
+    b.options.forEach(function (o) { allocated += o.amount; });
+    var free = Math.max(rest - refunded - allocated, 0);
+    var voters = Math.max(t.paidCount - refCount, 0);
+    var deadline = (window.SITE_CONFIG && window.SITE_CONFIG.ballotDeadline) || '';
+
+    $('splitNote').textContent = 'Анкет здано ' + b.submitted + ' з ' + voters + '. Кожен учасник збору обирає один варіант і суму до ⅓ свого внеску' +
+      (deadline ? '; анкети приймаються до ' + deadline : '') + '. Нерозподілене йде в резерв.';
+
+    var segs = [];
+    b.options.forEach(function (o, i) { if (o.amount > 0) segs.push(['var(--s' + (i + 1) + ')', o.amount, o.name]); });
+    if (refunded > 0) segs.push(['var(--s5)', refunded, 'Повернено']);
+    if (free > 0) segs.push(['var(--none)', free, 'Ще не розподілено']);
+    var bar = $('splitBar'), total = rest || 1;
+    bar.textContent = '';
+    var room = '(100% - ' + (Math.max(segs.length - 1, 0) * 2) + 'px)';
+    segs.forEach(function (sg) {
+      var seg = el('i');
+      seg.style.background = sg[0];
+      seg.style.width = 'calc(' + room + ' * ' + (sg[1] / total) + ')';
+      seg.title = sg[2] + ': ' + money(sg[1]) + ' (' + Math.round(sg[1] / total * 100) + '%)';
+      bar.appendChild(seg);
+    });
+
+    var rows = $('splitRows');
+    rows.textContent = '';
+    function row(color, name, meta, amount, cls) {
+      var tr = el('tr', cls || ''), td = el('td');
+      var n = el('div', 'n');
+      if (color) { var sw = el('span', 'sw'); sw.style.setProperty('--c', color); n.appendChild(sw); }
+      n.appendChild(document.createTextNode(name));
+      td.appendChild(n);
+      if (meta) td.appendChild(el('div', 'meta', meta));
+      tr.appendChild(td);
+      tr.appendChild(el('td', 'r' + (amount ? '' : ' zero'), money(amount)));
+      rows.appendChild(tr);
+      return tr;
+    }
+    b.options.forEach(function (o, i) {
+      row('var(--s' + (i + 1) + ')', String(o.name).replace(/'/g, '\u2019'), o.count ? o.count + ' ' + plural(o.count, 'анкета', 'анкети', 'анкет') : 'анкет ще немає', o.amount);
+      if (/ліфт/i.test(o.name) && b.lifts && o.count) {
+        b.lifts.forEach(function (l) {
+          if (!l.count) return;
+          var tr = el('tr', 'sub');
+          tr.appendChild(el('td', null, l.entrance + ' під\u2019їзд · ' + l.count + ' ' + plural(l.count, 'анкета', 'анкети', 'анкет')));
+          tr.appendChild(el('td', 'r', money(l.amount)));
+          rows.appendChild(tr);
+        });
+      }
+    });
+    if (refunded) row('var(--s5)', 'Повернено учасникам', apts(refCount), refunded);
+    row('var(--none)', 'Ще не розподілено', 'частки без анкет і понад суми в анкетах — підуть у резерв', free);
+
+    var reserve = (b.options[0] && b.options[0].amount) || 0;
+    var bal = $('splitBal');
+    bal.textContent = '';
+    [['Залишок після станції опалення', money(rest), ''],
+     ['Разом у резерв', money(reserve + free), 'total']].forEach(function (r) {
+      var d = el('div', 'bal-row' + (r[2] ? ' ' + r[2] : ''));
+      d.appendChild(el('span', null, r[0]));
+      d.appendChild(el('b', null, r[1]));
+      bal.appendChild(d);
     });
     card.classList.remove('hidden');
   }

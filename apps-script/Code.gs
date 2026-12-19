@@ -27,7 +27,16 @@ const COLS = {
   date: 'Дата внесення',
   note: 'Примітки',
   plan: 'Планові оплати',
+  choice: 'Анкета: куди',
+  ballot: 'Сума за анкетою, грн',
 };
+
+// Анкети на розподіл залишку: варіанти зі стовпця «Анкета: куди» (порядок = порядок на сайті).
+// На сайт ідуть лише підсумки, без того, хто що обрав.
+const BALLOT_OPTIONS = ['Резерв', 'ДБЖ для води', 'Шлагбаум', "Ліфти свого під'їзду"];
+const BALLOT_REFUND = 'Повернено';
+const BALLOT_LIFTS = "Ліфти свого під'їзду";
+const ENTRANCES = [[1, 1, 23], [2, 24, 56], [3, 57, 102], [4, 103, 185]];
 
 // Таблиця витрат: підписи шапки; читаємо рядки під нею до «Залишок…» або порожнього
 const EXP = { name: 'Стаття витрат', amount: 'Сума', date: 'Дата', project: 'Проект', stop: 'залишок' };
@@ -76,6 +85,12 @@ function buildData_() {
   Object.keys(COLS).forEach(k => (col[k] = head.indexOf(COLS[k])));
 
   const apartments = [];
+  const ballots = {
+    options: BALLOT_OPTIONS.map(name => ({ name: name, count: 0, amount: 0 })),
+    lifts: ENTRANCES.map(e => ({ entrance: e[0], count: 0, amount: 0 })),
+    refunded: { count: 0, amount: 0 },
+    submitted: 0,
+  };
   let collected = 0, paidCount = 0, forecast = 0, plannedCount = 0, refusedCount = 0, latestPayment = null;
 
   for (let i = headerRow + 1; i < raw.length; i++) {
@@ -85,6 +100,28 @@ function buildData_() {
     const plan = col.plan >= 0 ? num_(raw[i][col.plan]) : null;
     const note = col.note >= 0 ? raw[i][col.note] : '';
     const noteText = col.note >= 0 ? text[i][col.note] : '';
+
+    if (amount !== null && amount > 0 && col.choice >= 0) {
+      const choice = norm_(text[i][col.choice]);
+      const sum = col.ballot >= 0 ? num_(raw[i][col.ballot]) || 0 : 0;
+      if (choice === norm_(BALLOT_REFUND)) {
+        ballots.refunded.count++;
+        ballots.refunded.amount += sum;
+      } else if (choice) {
+        const opt = ballots.options.filter(o => norm_(o.name) === choice)[0];
+        if (opt) {
+          opt.count++;
+          opt.amount += sum;
+          ballots.submitted++;
+          if (choice === norm_(BALLOT_LIFTS)) {
+            const n = parseInt(apt, 10);
+            const e = ENTRANCES.filter(x => n >= x[1] && n <= x[2])[0];
+            const l = e && ballots.lifts.filter(x => x.entrance === e[0])[0];
+            if (l) { l.count++; l.amount += sum; }
+          }
+        }
+      }
+    }
 
     if (amount !== null && amount > 0) { // 0 = «Відсутнє рішення», це не внесок
       const date = raw[i][col.date];
@@ -148,6 +185,7 @@ function buildData_() {
     },
     apartments: apartments,
     expenses: expenses_(text, raw, tz),
+    ballots: col.choice >= 0 ? ballots : null,
   };
 }
 
@@ -197,6 +235,11 @@ function paymentMethod_(note) {
 // «відмова», «Відмова від власників», «відмовились» тощо
 function isRefusal_(note) {
   return String(note || '').toLowerCase().indexOf('відмов') >= 0;
+}
+
+// Порівняння варіантів без різниці в регістрі, пробілах і видах апострофа
+function norm_(v) {
+  return String(v || '').trim().toLowerCase().replace(/[’ʼ`]/g, "'").replace(/\s+/g, ' ');
 }
 
 function num_(v) {
