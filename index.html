@@ -895,10 +895,10 @@
     var allocated = 0;
     b.options.forEach(function (o) { allocated += o.amount; });
     var free = Math.max(rest - refunded - allocated, 0);
-    var voters = Math.max(t.paidCount - refCount, 0);
+    var voters = t.paidCount; // повернення — теж анкета
     var deadline = (window.SITE_CONFIG && window.SITE_CONFIG.ballotDeadline) || '';
 
-    $('splitNote').textContent = 'Анкет здано ' + b.submitted + ' з ' + voters + '. Кожен учасник збору обирає один варіант і суму до ⅓ свого внеску' +
+    $('splitNote').textContent = 'Анкет здано ' + (b.submitted + refCount) + ' з ' + voters + '. Кожен учасник збору обирає один варіант і суму до ⅓ свого внеску' +
       (deadline ? '; анкети приймаються до ' + deadline : '') + '. Нерозподілене йде в резерв.';
 
     var segs = [];
