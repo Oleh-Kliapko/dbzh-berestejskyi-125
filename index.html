@@ -186,10 +186,22 @@
   .bar.split i:first-child { border-radius: 999px 0 0 999px; }
   .bar.split i:last-child { border-radius: 0 999px 999px 0; }
   .bar.split i:only-child { border-radius: 999px; }
-  .split .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; background: var(--c); }
+  .split .sw, .pie-legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; background: var(--c); }
   .split .sub td { padding: 4px 0 4px 18px; border-top: 0; font-size: 13px; color: var(--muted); }
   .split .sub td.r { font-weight: 600; color: var(--muted); }
   .split .zero { color: var(--muted); }
+  .pie-wrap { display: flex; align-items: center; gap: 18px; margin: 14px 0 6px; }
+  .pie { width: 132px; height: 132px; flex: none; }
+  .pie circle.seg { fill: none; stroke-width: 18; cursor: default; transition: stroke-width .15s; }
+  .pie circle.seg:hover { stroke-width: 22; }
+  .pie .c-num { font-size: 24px; font-weight: 700; fill: var(--text); text-anchor: middle; }
+  .pie .c-lbl { font-size: 10px; fill: var(--muted); text-anchor: middle; }
+  .pie-legend { flex: 1; min-width: 0; font-size: 13px; }
+  .pie-legend .pl { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; }
+  .pie-legend .pl .sw { flex: none; }
+  .pie-legend .pl span.nm { flex: 1; min-width: 0; }
+  .pie-legend .pl b { white-space: nowrap; }
+  .pie-legend .pl em { font-style: normal; color: var(--muted); white-space: nowrap; min-width: 34px; text-align: right; }
   .bal-after.short { background: var(--plan-soft); }
   .bal-after .meta { margin-top: 2px; }
 
@@ -502,6 +514,11 @@
   <section class="card hidden" id="splitCard">
     <h2>Розподіл залишку</h2>
     <p class="exp-note" id="splitNote"></p>
+    <div class="pie-wrap hidden" id="splitPie">
+      <svg viewBox="0 0 120 120" class="pie" role="img" id="pieSvg"></svg>
+      <div class="pie-legend" id="pieLegend"></div>
+    </div>
+    <h3 class="exp-sub">За сумою</h3>
     <div class="bar split" id="splitBar" aria-hidden="true"></div>
     <table class="exp num split"><tbody id="splitRows"></tbody></table>
     <div class="bal num" id="splitBal"></div>
@@ -930,6 +947,8 @@
     $('splitNote').textContent = 'Анкет здано ' + (b.submitted + refCount) + ' з ' + voters + '. Кожен учасник збору обирає один варіант і суму до ⅓ свого внеску' +
       (deadline ? '; анкети приймаються до ' + deadline : '') + '. Нерозподілене йде в резерв.';
 
+    renderPie(b, refCount);
+
     var segs = [];
     b.options.forEach(function (o, i) { if (o.amount > 0) segs.push(['var(--s' + (i + 1) + ')', o.amount, o.name]); });
     if (refunded > 0) segs.push(['var(--s5)', refunded, 'Повернено']);
@@ -985,6 +1004,55 @@
       bal.appendChild(d);
     });
     card.classList.remove('hidden');
+  }
+
+  // Кругова діаграма: скільки квартир (анкет) обрали кожен варіант
+  function renderPie(b, refCount) {
+    var wrap = $('splitPie'), svg = $('pieSvg'), leg = $('pieLegend');
+    var items = b.options.map(function (o, i) { return { name: String(o.name).replace(/'/g, '\u2019'), n: o.count, c: 'var(--s' + (i + 1) + ')' }; });
+    if (refCount) items.push({ name: 'Повернено', n: refCount, c: 'var(--s5)' });
+    var total = items.reduce(function (a, x) { return a + x.n; }, 0);
+    if (!total) { wrap.classList.add('hidden'); return; }
+    var NS = 'http://www.w3.org/2000/svg', r = 48, C = 2 * Math.PI * r, gap = items.filter(function (x) { return x.n; }).length > 1 ? 2 : 0;
+    svg.textContent = '';
+    var off = 0;
+    items.forEach(function (x) {
+      if (!x.n) return;
+      var len = x.n / total * C;
+      var c = document.createElementNS(NS, 'circle');
+      c.setAttribute('class', 'seg');
+      c.setAttribute('cx', 60); c.setAttribute('cy', 60); c.setAttribute('r', r);
+      c.setAttribute('stroke', x.c);
+      c.setAttribute('stroke-dasharray', Math.max(len - gap, 0.5) + ' ' + (C - Math.max(len - gap, 0.5)));
+      c.setAttribute('stroke-dashoffset', -off);
+      c.setAttribute('transform', 'rotate(-90 60 60)');
+      var t = document.createElementNS(NS, 'title');
+      t.textContent = x.name + ': ' + x.n + ' ' + plural(x.n, 'квартира', 'квартири', 'квартир') + ' (' + Math.round(x.n / total * 100) + '%)';
+      c.appendChild(t);
+      svg.appendChild(c);
+      off += len;
+    });
+    var num = document.createElementNS(NS, 'text');
+    num.setAttribute('class', 'c-num'); num.setAttribute('x', 60); num.setAttribute('y', 62);
+    num.textContent = total;
+    var lbl = document.createElementNS(NS, 'text');
+    lbl.setAttribute('class', 'c-lbl'); lbl.setAttribute('x', 60); lbl.setAttribute('y', 76);
+    lbl.textContent = plural(total, 'анкета', 'анкети', 'анкет');
+    svg.appendChild(num); svg.appendChild(lbl);
+    svg.setAttribute('aria-label', 'Вибір за кількістю квартир: ' + items.map(function (x) { return x.name + ' ' + x.n; }).join(', '));
+
+    leg.textContent = '';
+    leg.appendChild(el('div', 'exp-note', 'За кількістю квартир'));
+    items.slice().sort(function (a, z) { return z.n - a.n; }).forEach(function (x) {
+      var d = el('div', 'pl');
+      var sw = el('span', 'sw'); sw.style.setProperty('--c', x.c);
+      d.appendChild(sw);
+      d.appendChild(el('span', 'nm', x.name));
+      d.appendChild(el('b', null, String(x.n)));
+      d.appendChild(el('em', null, Math.round(x.n / total * 100) + '%'));
+      leg.appendChild(d);
+    });
+    wrap.classList.remove('hidden');
   }
 
   function renderEntrances() {
