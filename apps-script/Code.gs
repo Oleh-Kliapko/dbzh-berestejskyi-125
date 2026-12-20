@@ -115,15 +115,18 @@ function buildData_() {
     const note = col.note >= 0 ? raw[i][col.note] : '';
     const noteText = col.note >= 0 ? text[i][col.note] : '';
 
+    let myChoice = '', mySum = 0;
     if (amount !== null && amount > 0 && col.choice >= 0) {
       const choice = norm_(text[i][col.choice]);
       const sum = col.ballot >= 0 ? num_(raw[i][col.ballot]) || 0 : 0;
       if (choice === norm_(BALLOT_REFUND)) {
+        myChoice = BALLOT_REFUND; mySum = sum;
         ballots.refunded.count++;
         ballots.refunded.amount += sum;
       } else if (choice) {
         const opt = ballots.options.filter(o => norm_(o.name) === choice)[0];
         if (opt) {
+          myChoice = opt.name; mySum = sum;
           opt.count++;
           opt.amount += sum;
           ballots.submitted++;
@@ -149,6 +152,7 @@ function buildData_() {
         date: date instanceof Date ? Utilities.formatDate(date, tz, 'dd.MM.yyyy') : String(text[i][col.date]).trim(),
         method: paymentMethod_(note),
       };
+      if (myChoice) { item.choice = myChoice; item.ballot = mySum; }
       // Частково оплатили і ще доплатять: сума з «Планових оплат» іде в прогноз,
       // але квартира рахується один раз — серед тих, хто вніс
       if (plan !== null) {

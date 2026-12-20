@@ -186,7 +186,8 @@
   .bar.split i:first-child { border-radius: 999px 0 0 999px; }
   .bar.split i:last-child { border-radius: 0 999px 999px 0; }
   .bar.split i:only-child { border-radius: 999px; }
-  .split .sw, .pie-legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; background: var(--c); }
+  .ballot-line { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 14px; }
+  .split .sw, .pie-legend .sw, .ballot-line .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; background: var(--c); }
   .split .sub td { padding: 4px 0 4px 18px; border-top: 0; font-size: 13px; color: var(--muted); }
   .split .sub td.r { font-weight: 600; color: var(--muted); }
   .split .zero { color: var(--muted); }
@@ -1208,7 +1209,8 @@
     if (a.status === 'paid') {
       box.appendChild(el('b', null, '✓ Кв. ' + a.apt + ': внесок ' + money(a.amount) + ' отримано'));
       box.appendChild(el('div', 'meta num', [a.name, a.date, a.method].filter(Boolean).join(' · ')));
-      if (a.plan) box.appendChild(el('div', 'meta num', 'Ще планують доплатити ' + money(a.plan) + '.'));
+      if (a.plan) box.appendChild(el('div', 'meta num', 'Ще планують доплатити ' + money(a.plan) + (a.planDate ? ' до ' + a.planDate : '') + '.'));
+      if (data.ballots) box.appendChild(ballotLine(a));
     } else if (a.status === 'planned') {
       box.appendChild(el('b', null, 'Кв. ' + a.apt + ': обіцяли внести ' + money(a.plan)));
       box.appendChild(el('div', 'meta', a.planDate ? 'Орієнтовно ' + a.planDate + '.' : 'Оплати в реєстрі ще немає.'));
@@ -1221,6 +1223,26 @@
         ', все гаразд: їх ще не внесли до реєстру.'));
     }
     if (scroll) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  // Рішення квартири щодо залишку (з анкети)
+  function ballotLine(a) {
+    var d = el('div', 'ballot-line num');
+    var opts = (data.ballots && data.ballots.options) || [];
+    var idx = -1;
+    opts.forEach(function (o, i) { if (o.name === a.choice) idx = i; });
+    var color = a.choice === 'Повернено' ? 'var(--s5)' : idx >= 0 ? 'var(--s' + (idx + 1) + ')' : '';
+    if (color) { var sw = el('span', 'sw'); sw.style.setProperty('--c', color); d.appendChild(sw); }
+    var max = Math.floor((a.amount || 0) / 3 / 50) * 50;
+    var txt;
+    if (a.choice === 'Повернено') txt = 'Частку залишку повернено: ' + money(a.ballot || 0) + '.';
+    else if (a.choice) txt = 'Рішення щодо залишку: ' + String(a.choice).replace(/'/g, '\u2019') + (a.ballot ? ', ' + money(a.ballot) : '') + '.';
+    else {
+      var dl = (window.SITE_CONFIG && window.SITE_CONFIG.ballotDeadline) || '';
+      txt = 'Анкету щодо залишку ще не здано' + (dl ? ' (до ' + dl + ')' : '') + '. Можна спрямувати до ' + money(max) + '.';
+    }
+    d.appendChild(document.createTextNode(txt));
+    return d;
   }
 
   function renderContacts() {
