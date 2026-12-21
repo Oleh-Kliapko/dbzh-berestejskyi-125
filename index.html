@@ -999,8 +999,13 @@
     var reserve = (b.options[0] && b.options[0].amount) || 0;
     var bal = $('splitBal');
     bal.textContent = '';
-    [['Залишок після станції опалення', money(rest), ''],
-     ['Разом у резерв', money(reserve + free), 'total']].forEach(function (r) {
+    // rest — увесь залишок, що ділиться між варіантами (повернення — один з них);
+    // готівка зараз = rest − повернено, як «Залишок коштів» у «Русі коштів»
+    var balRows = refunded
+      ? [['Залишок після станції (до повернень)', money(rest), ''],
+         ['Залишок коштів зараз', money(rest - refunded), '']]
+      : [['Залишок після станції опалення', money(rest), '']];
+    balRows.concat([['Разом у резерв', money(reserve + free), 'total']]).forEach(function (r) {
       var d = el('div', 'bal-row' + (r[2] ? ' ' + r[2] : ''));
       d.appendChild(el('span', null, r[0]));
       d.appendChild(el('b', null, r[1]));
