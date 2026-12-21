@@ -740,6 +740,8 @@
       }
       f.future = !!(iso && iso > today);
       var nm = String(f.name).toLowerCase();
+      // «Повернено готівкою мешканцям» — не витрата: повернення рахуються зі стовпця анкет (refundedSum)
+      if (nm.indexOf('поверн') === 0 || String(f.project || '').toLowerCase().indexOf('поверн') === 0) return;
       var hay = (String(f.project || '') + ' ' + nm).toLowerCase();
       var owner = projects.filter(function (p) { return tags(p).some(function (t) { return hay.indexOf(t) >= 0; }); })[0];
       if (!owner && !f.project) {
