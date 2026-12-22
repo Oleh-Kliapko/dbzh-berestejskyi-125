@@ -425,6 +425,8 @@
   .news-body { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); white-space: pre-line;
     font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
   .news-body a { color: var(--paid); }
+  .news-docs { list-style: none; margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid var(--line); display: grid; gap: 8px; font-size: 15px; }
+  .news-docs a { color: var(--paid); }
 </style>
 </head>
 <body>
@@ -1642,6 +1644,16 @@
       var body = el('div', 'news-body');
       linkify(body, String(n.text || '').trim());
       d.appendChild(body);
+      // Документи до новини: [{ title, href }]
+      if (n.docs && n.docs.length) {
+        var dl = el('ul', 'news-docs');
+        n.docs.forEach(function (x) {
+          var li = el('li'), a = el('a', null, '📄 ' + x.title);
+          a.href = x.href; a.target = '_blank'; a.rel = 'noopener';
+          li.appendChild(a); dl.appendChild(li);
+        });
+        d.appendChild(dl);
+      }
       box.appendChild(d);
     });
   }
