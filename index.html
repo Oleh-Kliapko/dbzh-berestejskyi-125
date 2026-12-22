@@ -415,6 +415,16 @@
   .nav-sep { border: 0; border-top: 1px solid var(--line); margin: 10px 12px; }
   .home-sep { grid-column: 1 / -1; border-top: 1px solid var(--line); margin: 4px 0; }
   .home-foot { font-size: 14px; color: var(--muted); }
+  .news { padding: 14px 16px; }
+  .news > summary { align-items: flex-start; }
+  .news-h { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .news-h time { font-size: 13px; color: var(--muted); }
+  .news-h b { font-size: 16px; line-height: 1.3; }
+  .news-new { display: inline-block; font-size: 11px; font-weight: 700; color: var(--paid); border: 1px solid var(--paid);
+    border-radius: 999px; padding: 0 6px; margin-left: 6px; vertical-align: 2px; }
+  .news-body { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); white-space: pre-line;
+    font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+  .news-body a { color: var(--paid); }
 </style>
 </head>
 <body>
@@ -578,6 +588,11 @@
   </footer>
 </div>
     </section>
+    <section class="page" id="page-novyny" hidden><div class="wrap">
+      <header><p class="addr">пр. Берестейський, 125</p><h1>Новини</h1></header>
+      <p class="page-lead">Оголошення ініціативної групи — від найновіших. Натисніть на новину, щоб розгорнути.</p>
+      <div id="newsBox"></div>
+    </div></section>
     <section class="page" id="page-stantsii" hidden><div class="wrap">
       <header><p class="addr">пр. Берестейський, 125</p><h1>Станції ДБЖ</h1></header>
       <p class="page-lead">Резервне живлення інженерних систем будинку.</p>
@@ -1582,6 +1597,55 @@
   }
 
 
+  // ---------- Новини: акордеон, найновіші зверху, перша розгорнута ----------
+  function newsDate(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+    return m ? m[3] + '.' + m[2] + '.' + m[1] : (iso || '');
+  }
+  function linkify(node, text) {
+    var re = /(https?:\/\/[^\s]+|[a-z0-9-]+\.github\.io\/[^\s]*)/gi, last = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) node.appendChild(document.createTextNode(text.slice(last, m.index)));
+      var url = m[0].replace(/[.,;:!?)»]+$/, '');
+      // довгі адреси показуємо коротко: «docs.google.com/… (PDF)»
+      var shown = url;
+      if (url.length > 45) {
+        var host = url.replace(/^https?:\/\//i, '').split('/')[0];
+        shown = host + '/…' + (/format=pdf|\.pdf\b/i.test(url) ? ' (PDF)' : '');
+      }
+      var a = el('a', null, shown);
+      a.href = /^https?:/i.test(url) ? url : 'https://' + url;
+      a.target = '_blank'; a.rel = 'noopener';
+      node.appendChild(a);
+      last = m.index + url.length;
+      re.lastIndex = last;
+    }
+    if (last < text.length) node.appendChild(document.createTextNode(text.slice(last)));
+  }
+  function renderNews() {
+    var box = $('newsBox'); if (!box) return;
+    var list = (SC.news || []).slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+    box.textContent = '';
+    if (!list.length) { box.appendChild(el('p', 'page-lead', 'Новин поки немає.')); return; }
+    var today = new Date(), week = new Date(today.getTime() - 7 * 864e5).toISOString().slice(0, 10);
+    list.forEach(function (n, i) {
+      var d = el('details', 'card acc news');
+      if (i === 0) d.open = true;
+      var sm = el('summary'), h = el('div', 'news-h');
+      var t = el('time', null, newsDate(n.date)); t.dateTime = n.date || '';
+      h.appendChild(t);
+      var b = el('b', null, n.title || '');
+      if (String(n.date) >= week) b.appendChild(el('span', 'news-new', 'нове'));
+      h.appendChild(b);
+      sm.appendChild(h);
+      d.appendChild(sm);
+      var body = el('div', 'news-body');
+      linkify(body, String(n.text || '').trim());
+      d.appendChild(body);
+      box.appendChild(d);
+    });
+  }
+
   // ---------- Головна: опис і плитки розділів ----------
   function renderHome() {
     var hm = SC.home || {};
@@ -1665,6 +1729,11 @@
   renderGroups('channelsBox', SC.channels, linkRow);
   renderText('liftsBox', SC.lifts);
   renderText('parkingBox', SC.parking);
+  renderNews();
+  (function () {
+    var last = (SC.news || []).slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); })[0];
+    if (last) homeDyn('novyny', 'Остання: ' + newsDate(last.date).slice(0, 5));
+  })();
   route();
 
   load();
