@@ -259,8 +259,13 @@
   .acc[open] .acc-hint { display: none; }
   .acc > .list { margin-top: 14px; }
   #splitAcc[open] > summary { margin-bottom: 10px; }
-  .decision-big { font-size: 20px; font-weight: 700; margin: 6px 0 4px; }
-  .decision-big b { color: var(--paid); }
+  #waterCard { scroll-margin-top: 68px; }
+  .fund-line { margin: 12px 0 0; font-size: 14px; }
+  .fund-why { margin-top: 12px; font-size: 14px; color: var(--muted); }
+  .fund-why summary { cursor: pointer; padding: 6px 0; }
+  .fund-why p { margin: 4px 0 0; }
+  .c-area { fill: var(--paid-soft); }
+  .c-goal { stroke: var(--plan); stroke-width: 1.5; stroke-dasharray: 5 4; }
   .list { list-style: none; margin: 0; padding: 0; }
   .list li { padding: 12px 0; border-top: 1px solid var(--line); }
   .list li:first-child { border-top: 0; padding-top: 0; }
@@ -483,6 +488,21 @@
     <div class="bar-caption num" id="barCaption"></div>
   </section>
 
+  <section class="card hidden" id="waterCard">
+    <h2 id="fundTitle"></h2>
+    <div class="meta">Накопичено</div>
+    <div class="big num" id="fundHave"></div>
+    <div class="sub num" id="fundOf"></div>
+    <div class="bar" aria-hidden="true"><i class="p" id="fundBar"></i><i class="f" id="fundBarPlan"></i></div>
+    <div class="stats">
+      <div class="stat"><b class="num" id="fundNeed"></b><span id="fundNeedCap"></span></div>
+      <div class="stat"><b class="num" id="fundProm"></b><span>обіцяно ще</span></div>
+    </div>
+    <p class="fund-line num" id="fundLine"></p>
+    <div id="fundChart"></div>
+    <details class="fund-why"><summary>Чому саме на воду</summary><p id="decisionText"></p></details>
+  </section>
+
   <section class="card hidden" id="goalsCard">
     <h2>Цілі збору</h2>
     <p class="exp-note">Внески спершу покривають першу ціль, решта йде на наступну.</p>
@@ -525,12 +545,6 @@
       <div class="bal-row hidden" id="flowRefRow"><span id="flowRefLabel"></span><b id="flowRef"></b></div>
       <div class="bal-row total"><span>Залишок коштів</span><b id="flowLeft"></b></div>
     </div>
-  </section>
-
-  <section class="card hidden" id="decisionCard">
-    <h2 id="decisionTitle"></h2>
-    <p class="decision-big num" id="decisionBig"></p>
-    <p class="exp-note" id="decisionText"></p>
   </section>
 
 
@@ -729,6 +743,7 @@
     $('refund').textContent = info.refund || '';
 
     var projs = projectData();
+    renderFund(t, projs);
     renderGoals(t, projs);
     renderExpenses(t, projs);
     renderSplit(t, projs);
@@ -821,7 +836,8 @@
     var card = $('goalsCard'), box = $('goalsList');
     box.textContent = '';
     // Усі цілі профінансовано й оплачено — картка лише дублює «Рух коштів» і «Розподіл залишку»
-    var open = projs.filter(function (pr) { return !(pr.cost > 0 && pr.paid >= pr.cost); });
+    // Ціль з власною карткою (fund) тут не враховуємо
+    var open = projs.filter(function (pr) { return !pr.cfg.fund && !(pr.cost > 0 && pr.paid >= pr.cost); });
     if (!projs.length || !open.length) { card.classList.add('hidden'); return; }
     var left = t.collected, promised = t.forecast || 0, totalCost = 0;
     projs.forEach(function (pr) {
@@ -966,8 +982,8 @@
   function renderSplit(t, projs) {
     var card = $('splitCard'), b = data.ballots;
     if (!b || !b.options) { card.classList.add('hidden'); return; }
-    var spent = 0;
-    projs.forEach(function (pr) { spent += pr.paid; });
+    var spent = 0; // оплати з самого залишку (ДБЖ води) його не зменшують
+    projs.forEach(function (pr) { if (!pr.cfg.fund) spent += pr.paid; });
     var rest = Math.max(t.collected - spent, 0);
     var refunded = (b.refunded && b.refunded.amount) || 0, refCount = (b.refunded && b.refunded.count) || 0;
     var allocated = 0;
@@ -979,7 +995,6 @@
     var dec = window.SITE_CONFIG && window.SITE_CONFIG.decision;
     $('splitNote').textContent = 'Анкет здано ' + (b.submitted + refCount) + ' з ' + voters + '. ' +
       (dec ? dec.ballotsNote : 'Кожен учасник збору обирає один варіант і суму до ⅓ свого внеску' + (deadline ? '; анкети приймаються до ' + deadline : '') + '. Нерозподілене йде в резерв.');
-    renderDecision(rest - refunded);
 
     renderPie(b, refCount);
 
@@ -1263,16 +1278,111 @@
     if (scroll) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
-  // Рішення зборів щодо залишку (config.decision)
-  function renderDecision(left) {
-    var dec = window.SITE_CONFIG && window.SITE_CONFIG.decision, card = $('decisionCard');
-    if (!dec || !card) return;
-    $('decisionTitle').textContent = dec.title;
-    var big = $('decisionBig'); big.textContent = '';
-    big.appendChild(el('b', null, money(Math.max(left, 0))));
-    big.appendChild(document.createTextNode(' → ' + dec.target));
-    $('decisionText').textContent = dec.text;
+  // Картка окремої цілі (config.projects → fund: true): прогрес і динаміка
+  function renderFund(t, projs) {
+    var pr = projs.filter(function (p) { return p.cfg.fund; })[0], card = $('waterCard');
+    if (!pr) { card.classList.add('hidden'); return; }
+    var cfg = pr.cfg, goal = pr.cost, spentOther = 0;
+    projs.forEach(function (p) { if (p !== pr) spentOther += p.paid; });
+    var have = Math.max(t.collected - spentOther - refundedSum(), 0);
+    var need = Math.max(goal - have, 0), prom = t.forecast || 0;
+    var pct = goal ? Math.min(Math.floor(have / goal * 100), 100) : 0;
+
+    $('fundTitle').textContent = cfg.icon + ' ' + cfg.title;
+    $('fundHave').textContent = money(have);
+    $('fundOf').textContent = pct + '% з ' + money(goal) + (cfg.goalNote ? ' (' + cfg.goalNote + ')' : '');
+    $('fundBar').style.width = Math.min(have / goal * 100, 100) + '%';
+    $('fundBarPlan').style.width = Math.min(prom, need) / goal * 100 + '%';
+    $('fundNeed').textContent = need ? money(need) : '✓ зібрано';
+    $('fundNeedCap').textContent = need ? 'бракує' : (have > goal ? 'понад ціль ' + money(have - goal) + ' — у резерв' : 'всю суму');
+    $('fundProm').textContent = money(prom);
+
+    var parts = [], since = have - (cfg.decidedAmount || 0);
+    if (need && prom) parts.push(prom >= need ? 'Якщо обіцяне внесуть, суми вистачить.' : 'Навіть з обіцяним бракуватиме ' + money(need - prom) + '.');
+    if (cfg.decidedOn) parts.push(since > 0 ? 'Після зборів ' + dm(cfg.decidedOn) + ' додалося ' + money(since) + '.' : since === 0 ? 'Після зборів ' + dm(cfg.decidedOn) + ' нових внесків ще не було.' : '');
+    if (pr.paid) parts.push('Вже оплачено ' + money(pr.paid) + '.');
+    $('fundLine').textContent = parts.filter(Boolean).join(' ');
+
+    var dec = (window.SITE_CONFIG && window.SITE_CONFIG.decision) || {};
+    $('decisionText').textContent = dec.text || '';
+    var box = $('fundChart'); box.textContent = '';
+    var pts = fundSeries(cfg, have);
+    if (pts.length > 1) box.appendChild(fundChart(pts, goal));
+    [['fundFactHave', money(have) + ' (' + pct + '%)'], ['fundFactNeed', need ? money(need) : '✓ суму зібрано']].forEach(function (x) {
+      if ($(x[0])) $(x[0]).textContent = x[1];
+    });
     card.classList.remove('hidden');
+  }
+  function dm(iso) { return iso.slice(8, 10) + '.' + iso.slice(5, 7); }
+
+  // Точки [РРРР-ММ-ДД, сума]: зафіксована історія, далі — внески за датами після рішення,
+  // остання точка — завжди поточна сума
+  function fundSeries(cfg, have) {
+    var ma = String(data.asOf || '').match(/^(\d\d)\.(\d\d)\.(\d{4})/), end = ma ? ma[3] + '-' + ma[2] + '-' + ma[1] : '';
+    var pts = (cfg.history || []).filter(function (p) { return !end || p[0] <= end; }).map(function (p) { return p.slice(); });
+    var byDay = {}, sum = cfg.decidedAmount || 0;
+    data.apartments.forEach(function (a) {
+      var m = String(a.date || '').match(/^(\d\d)\.(\d\d)\.(\d{4})$/), iso = m && m[3] + '-' + m[2] + '-' + m[1];
+      if (a.status === 'paid' && iso && iso > cfg.decidedOn && iso <= end) byDay[iso] = (byDay[iso] || 0) + a.amount;
+    });
+    // дата доплати може «перенести» весь внесок квартири, тому не вище поточної суми
+    Object.keys(byDay).sort().forEach(function (d) { sum += byDay[d]; pts.push([d, Math.min(sum, have)]); });
+    if (!end) return pts;
+    if (pts.length && pts[pts.length - 1][0] === end) pts[pts.length - 1][1] = have;
+    else pts.push([end, have]);
+    return pts;
+  }
+
+  function fundChart(pts, goal) {
+    var NS = 'http://www.w3.org/2000/svg', DAY = 864e5, title = 'Динаміка: накопичено на воду';
+    function sv(tag, attrs, text) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; }
+    var days = pts.map(function (p) { return Date.parse(p[0]) / DAY; });
+    var wrap = el('div', 'chart'), head = el('div', 'chart-h'), lbl = el('small', 'chart-lbl', title), holder = el('div', 'chart-svg');
+    head.appendChild(lbl); wrap.appendChild(head); wrap.appendChild(holder);
+    function draw() {
+      var W = holder.clientWidth; if (!W) return;
+      var H = 160, L = 54, R = 10, T = 18, B = 20, max = Math.max(goal, pts[pts.length - 1][1]) * 1.04;
+      var d0 = days[0], d1 = Math.max(days[days.length - 1], d0 + 1);
+      var x = function (d) { return L + (d - d0) / (d1 - d0) * (W - L - R); };
+      var y = function (v) { return T + (1 - v / max) * (H - T - B); };
+      holder.textContent = '';
+      var s = sv('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': title + ': ' + money(pts[pts.length - 1][1]) + ' з ' + money(goal) });
+      [0, 100000, 200000].forEach(function (v) {
+        s.appendChild(sv('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), 'class': 'c-grid' }));
+        s.appendChild(sv('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end', 'class': 'c-lab' }, v ? v / 1000 + ' тис' : '0'));
+      });
+      // сходинки: між внесками сума не змінюється
+      var line = '';
+      pts.forEach(function (p, i) { line += i ? 'H' + x(days[i]).toFixed(1) + 'V' + y(p[1]).toFixed(1) : 'M' + x(days[0]) + ' ' + y(p[1]).toFixed(1); });
+      s.appendChild(sv('path', { d: line + 'V' + y(0) + 'H' + L + 'Z', 'class': 'c-area' }));
+      s.appendChild(sv('line', { x1: L, x2: W - R, y1: y(goal), y2: y(goal), 'class': 'c-goal' }));
+      s.appendChild(sv('text', { x: L + 2, y: y(goal) - 6, 'class': 'c-lab' }, 'ціль ' + money(goal)));
+      s.appendChild(sv('path', { d: line, 'class': 'c-line' }));
+      var n = Math.min(4, d1 - d0);
+      for (var i = 0; i <= n; i++) {
+        var d = Math.round(d0 + (d1 - d0) * i / n);
+        s.appendChild(sv('text', { x: x(d), y: H - 5, 'text-anchor': i === n ? 'end' : i ? 'middle' : 'start', 'class': 'c-lab' }, dm(new Date(d * DAY).toISOString())));
+      }
+      var dot = sv('circle', { r: 4, 'class': 'c-dot' }); s.appendChild(dot);
+      function at(i) { dot.setAttribute('cx', x(days[i])); dot.setAttribute('cy', y(pts[i][1])); }
+      at(pts.length - 1);
+      var hit = sv('rect', { x: L, y: 0, width: W - L - R, height: H, fill: 'transparent' }); s.appendChild(hit);
+      function show(ev) {
+        var d = d0 + (ev.clientX - s.getBoundingClientRect().left - L) / (W - L - R) * (d1 - d0), b = 0;
+        days.forEach(function (v, i) { if (Math.abs(v - d) < Math.abs(days[b] - d)) b = i; });
+        at(b);
+        var add = b ? pts[b][1] - pts[b - 1][1] : 0;
+        lbl.textContent = dm(pts[b][0]) + ' · ' + money(pts[b][1]) + (add > 0 ? ' (+' + money(add) + ')' : '');
+        lbl.classList.add('on');
+      }
+      hit.addEventListener('pointermove', show); hit.addEventListener('pointerdown', show);
+      hit.addEventListener('pointerleave', function () { at(pts.length - 1); lbl.textContent = title; lbl.classList.remove('on'); });
+      holder.appendChild(s);
+    }
+    // малює, коли сторінка «Збори» стає видимою, і при зміні ширини
+    if (window.ResizeObserver) { var w = 0; new ResizeObserver(function () { if (holder.clientWidth !== w) { w = holder.clientWidth; draw(); } }).observe(holder); }
+    else requestAnimationFrame(draw);
+    return wrap;
   }
 
   // Рішення квартири щодо залишку (з анкети)
@@ -1565,6 +1675,10 @@
       if (s.facts && s.facts.length) {
         var dl = el('dl', 'facts num');
         s.facts.forEach(function (f) { var d = el('div'); d.appendChild(el('dt', null, f[0])); d.appendChild(el('dd', null, f[1])); dl.appendChild(d); });
+        if (s.fund) [['Накопичено', 'fundFactHave'], ['Бракує', 'fundFactNeed']].forEach(function (f) {
+          var d = el('div'), dd = el('dd', null, '…'); dd.id = f[1];
+          d.appendChild(el('dt', null, f[0])); d.appendChild(dd); dl.appendChild(d);
+        });
         c.appendChild(dl);
       }
       if (s.live && DEYE_URL) { var lv = el('div', 'live'); lv.id = 'liveBox'; lv.appendChild(el('div', 'live-off', 'Завантажуємо живі дані…')); c.insertBefore(lv, c.children[1] || null); }
