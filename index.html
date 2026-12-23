@@ -258,6 +258,9 @@
   .acc-hint { font-size: 14px; color: var(--muted); font-weight: 400; margin-left: auto; }
   .acc[open] .acc-hint { display: none; }
   .acc > .list { margin-top: 14px; }
+  #splitAcc[open] > summary { margin-bottom: 10px; }
+  .decision-big { font-size: 20px; font-weight: 700; margin: 6px 0 4px; }
+  .decision-big b { color: var(--paid); }
   .list { list-style: none; margin: 0; padding: 0; }
   .list li { padding: 12px 0; border-top: 1px solid var(--line); }
   .list li:first-child { border-top: 0; padding-top: 0; }
@@ -524,18 +527,12 @@
     </div>
   </section>
 
-  <section class="card hidden" id="splitCard">
-    <h2>Розподіл залишку</h2>
-    <p class="exp-note" id="splitNote"></p>
-    <div class="pie-wrap hidden" id="splitPie">
-      <svg viewBox="0 0 120 120" class="pie" role="img" id="pieSvg"></svg>
-      <div class="pie-legend" id="pieLegend"></div>
-    </div>
-    <h3 class="exp-sub">За сумою</h3>
-    <div class="bar split" id="splitBar" aria-hidden="true"></div>
-    <table class="exp num split"><tbody id="splitRows"></tbody></table>
-    <div class="bal num" id="splitBal"></div>
+  <section class="card hidden" id="decisionCard">
+    <h2 id="decisionTitle"></h2>
+    <p class="decision-big num" id="decisionBig"></p>
+    <p class="exp-note" id="decisionText"></p>
   </section>
+
 
   <section class="card hidden" id="entrancesCard">
     <h2>По під'їздах</h2>
@@ -562,6 +559,21 @@
       <span class="lg-refused">Відмовились</span>
     </div>
     <div class="grid" id="grid" role="list"></div>
+  </section>
+
+  <section class="card hidden" id="splitCard">
+    <details class="acc" id="splitAcc">
+      <summary><h2>Результати анкетування</h2><span class="acc-hint">показати</span></summary>
+      <p class="exp-note" id="splitNote"></p>
+      <div class="pie-wrap hidden" id="splitPie">
+        <svg viewBox="0 0 120 120" class="pie" role="img" id="pieSvg"></svg>
+        <div class="pie-legend" id="pieLegend"></div>
+      </div>
+      <h3 class="exp-sub">За сумою</h3>
+      <div class="bar split" id="splitBar" aria-hidden="true"></div>
+      <table class="exp num split"><tbody id="splitRows"></tbody></table>
+      <div class="bal num" id="splitBal"></div>
+    </details>
   </section>
 
   <section class="card">
@@ -964,8 +976,10 @@
     var voters = t.paidCount; // повернення — теж анкета
     var deadline = (window.SITE_CONFIG && window.SITE_CONFIG.ballotDeadline) || '';
 
-    $('splitNote').textContent = 'Анкет здано ' + (b.submitted + refCount) + ' з ' + voters + '. Кожен учасник збору обирає один варіант і суму до ⅓ свого внеску' +
-      (deadline ? '; анкети приймаються до ' + deadline : '') + '. Нерозподілене йде в резерв.';
+    var dec = window.SITE_CONFIG && window.SITE_CONFIG.decision;
+    $('splitNote').textContent = 'Анкет здано ' + (b.submitted + refCount) + ' з ' + voters + '. ' +
+      (dec ? dec.ballotsNote : 'Кожен учасник збору обирає один варіант і суму до ⅓ свого внеску' + (deadline ? '; анкети приймаються до ' + deadline : '') + '. Нерозподілене йде в резерв.');
+    renderDecision(rest - refunded);
 
     renderPie(b, refCount);
 
@@ -1011,7 +1025,7 @@
       }
     });
     if (refunded) row('var(--s5)', 'Повернено учасникам', apts(refCount), refunded);
-    row('var(--none)', 'Ще не розподілено', 'частки без анкет і понад суми в анкетах — підуть у резерв', free);
+    row('var(--none)', dec ? 'Не розподілено анкетами' : 'Ще не розподілено', dec ? 'частки без анкет і понад суми в анкетах' : 'частки без анкет і понад суми в анкетах — підуть у резерв', free);
 
     var reserve = (b.options[0] && b.options[0].amount) || 0;
     var bal = $('splitBal');
@@ -1022,7 +1036,7 @@
       ? [['Залишок після станції (до повернень)', money(rest), ''],
          ['Залишок коштів зараз', money(rest - refunded), '']]
       : [['Залишок після станції опалення', money(rest), '']];
-    balRows.concat([['Разом у резерв', money(reserve + free), 'total']]).forEach(function (r) {
+    balRows.concat(dec ? [] : [['Разом у резерв', money(reserve + free), 'total']]).forEach(function (r) {
       var d = el('div', 'bal-row' + (r[2] ? ' ' + r[2] : ''));
       d.appendChild(el('span', null, r[0]));
       d.appendChild(el('b', null, r[1]));
@@ -1249,6 +1263,18 @@
     if (scroll) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
+  // Рішення зборів щодо залишку (config.decision)
+  function renderDecision(left) {
+    var dec = window.SITE_CONFIG && window.SITE_CONFIG.decision, card = $('decisionCard');
+    if (!dec || !card) return;
+    $('decisionTitle').textContent = dec.title;
+    var big = $('decisionBig'); big.textContent = '';
+    big.appendChild(el('b', null, money(Math.max(left, 0))));
+    big.appendChild(document.createTextNode(' → ' + dec.target));
+    $('decisionText').textContent = dec.text;
+    card.classList.remove('hidden');
+  }
+
   // Рішення квартири щодо залишку (з анкети)
   function ballotLine(a) {
     var d = el('div', 'ballot-line num');
@@ -1260,6 +1286,10 @@
     var max = Math.floor((a.amount || 0) / 3 / 50) * 50;
     var txt;
     if (a.choice === 'Повернено') txt = 'Частку залишку повернено: ' + money(a.ballot || 0) + '.';
+    else if (window.SITE_CONFIG && window.SITE_CONFIG.decision) {
+      var dc = window.SITE_CONFIG.decision;
+      txt = (a.choice ? 'В анкеті: ' + String(a.choice).replace(/'/g, '\u2019') + (a.ballot ? ', ' + money(a.ballot) : '') + '. ' : '') + dc.aptNote;
+    }
     else if (a.choice) txt = 'Рішення щодо залишку: ' + String(a.choice).replace(/'/g, '\u2019') + (a.ballot ? ', ' + money(a.ballot) : '') + '.';
     else {
       var dl = (window.SITE_CONFIG && window.SITE_CONFIG.ballotDeadline) || '';
