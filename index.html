@@ -875,7 +875,7 @@
     });
     left -= refundedSum();
     var extra = $('goalsExtra');
-    var note = window.SITE_CONFIG && window.SITE_CONFIG.surplusNote;
+    var note = window.SITE_CONFIG && (window.SITE_CONFIG.decision ? 'Залишок {left} — за рішенням зборів 23.12 іде на ДБЖ для насосів води.' : window.SITE_CONFIG.surplusNote);
     extra.textContent = left > 0 ? (note ? note.replace('{left}', money(left)) : 'Понад усі цілі зібрано ' + money(left) + '.') : '';
     extra.classList.toggle('hidden', !(left > 0));
     card.classList.remove('hidden');
@@ -981,7 +981,8 @@
   // Розподіл залишку за анкетами (лише підсумки, без того, хто що обрав)
   function renderSplit(t, projs) {
     var card = $('splitCard'), b = data.ballots;
-    if (!b || !b.options) { card.classList.add('hidden'); return; }
+    // Після рішення зборів результати анкет на сайті не показуємо — є протокол
+    if (!b || !b.options || (window.SITE_CONFIG && window.SITE_CONFIG.decision)) { card.classList.add('hidden'); return; }
     var spent = 0; // оплати з самого залишку (ДБЖ води) його не зменшують
     projs.forEach(function (pr) { if (!pr.cfg.fund) spent += pr.paid; });
     var rest = Math.max(t.collected - spent, 0);
@@ -1391,14 +1392,15 @@
     var opts = (data.ballots && data.ballots.options) || [];
     var idx = -1;
     opts.forEach(function (o, i) { if (o.name === a.choice) idx = i; });
-    var color = a.choice === 'Повернено' ? 'var(--s5)' : idx >= 0 ? 'var(--s' + (idx + 1) + ')' : '';
+    var hasDec = !!(window.SITE_CONFIG && window.SITE_CONFIG.decision);
+    var color = a.choice === 'Повернено' ? 'var(--s5)' : (!hasDec && idx >= 0) ? 'var(--s' + (idx + 1) + ')' : '';
     if (color) { var sw = el('span', 'sw'); sw.style.setProperty('--c', color); d.appendChild(sw); }
     var max = Math.floor((a.amount || 0) / 3 / 50) * 50;
     var txt;
     if (a.choice === 'Повернено') txt = 'Частку залишку повернено: ' + money(a.ballot || 0) + '.';
     else if (window.SITE_CONFIG && window.SITE_CONFIG.decision) {
       var dc = window.SITE_CONFIG.decision;
-      txt = (a.choice ? 'В анкеті: ' + String(a.choice).replace(/'/g, '\u2019') + (a.ballot ? ', ' + money(a.ballot) : '') + '. ' : '') + dc.aptNote;
+      txt = dc.aptNote;
     }
     else if (a.choice) txt = 'Рішення щодо залишку: ' + String(a.choice).replace(/'/g, '\u2019') + (a.ballot ? ', ' + money(a.ballot) : '') + '.';
     else {
