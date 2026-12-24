@@ -1738,6 +1738,15 @@
         b[k[0]].forEach(function (x) { l.appendChild(el('li', null, x)); });
         c.appendChild(l);
       });
+      if (b.links) {
+        var ul = el('ul');
+        b.links.forEach(function (x) {
+          var li = el('li'), aa = el('a', null, x.title);
+          aa.href = x.href; aa.target = '_blank'; aa.rel = 'noopener';
+          li.appendChild(aa); ul.appendChild(li);
+        });
+        c.appendChild(ul);
+      }
       box.appendChild(c);
     });
   }
