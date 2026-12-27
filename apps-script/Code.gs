@@ -27,7 +27,8 @@ const COLS = {
   date: 'Дата внесення',
   note: 'Примітки',
   plan: 'Планові оплати',
-  choice: 'Анкета: куди',
+  // Рішення щодо частки залишку: спершу «Остаточне рішення», якщо його немає — перша анкета
+  choice: ['Остаточне рішення', 'Перше рішення по анкетам', 'Анкета: куди'],
   ballot: 'Сума за анкетою, грн',
 };
 
@@ -36,10 +37,10 @@ const COLS = {
 const BALLOT_OPTIONS = ['Резерв', 'ДБЖ для води', 'Шлагбаум', "Ліфти свого під'їзду"];
 const BALLOT_REFUND = 'Повернено';
 const BALLOT_LIFTS = "Ліфти свого під'їзду";
-// Дата обіцяної оплати — стовпець M (або стовпець із такою шапкою). Беремо ЛИШЕ дату:
+// Дата обіцяної оплати — стовпець із шапкою «Дата обіцянки» (зараз N). Беремо ЛИШЕ дату:
 // довільний текст із цього стовпця (коментарі про мешканців) на сайт не йде.
 const PLAN_DATE_HEADER = 'Дата обіцянки';
-const PLAN_DATE_COL = 13; // M
+const PLAN_DATE_COL = 14; // N (запасний варіант, якщо немає шапки «Дата обіцянки»)
 const ENTRANCES = [[1, 1, 23], [2, 24, 56], [3, 57, 102], [4, 103, 185]];
 
 // Таблиця витрат: підписи шапки; читаємо рядки під нею до «Залишок…» або порожнього
@@ -86,7 +87,11 @@ function buildData_() {
   if (headerRow < 0) throw new Error('Не знайдено шапку таблиці зі стовпцем «' + COLS.apt + '»');
   const head = text[headerRow].map(c => c.trim());
   const col = {};
-  Object.keys(COLS).forEach(k => (col[k] = head.indexOf(COLS[k])));
+  Object.keys(COLS).forEach(k => {
+    const names = [].concat(COLS[k]);
+    col[k] = -1;
+    for (let n = 0; n < names.length && col[k] < 0; n++) col[k] = head.indexOf(names[n]);
+  });
 
   let planDateCol = head.indexOf(PLAN_DATE_HEADER);
   if (planDateCol < 0) planDateCol = PLAN_DATE_COL - 1 - range.getColumn() + 1;
