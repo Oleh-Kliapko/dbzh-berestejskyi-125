@@ -33,6 +33,8 @@ const COLS = {
   // Для підсумків опитування «до / після зборів»
   first: ['Перше рішення по анкетам', 'Анкета: куди'],
   share: 'Макс. ⅓ внеску, грн',
+  // Фактична сума повернення (частка + доля нерозподіленого залишку)
+  refundSum: 'Сума повернення, грн',
 };
 
 // Опитування: до зборів (перше рішення за анкетами) і після (повторне опитування).
@@ -142,8 +144,10 @@ function buildData_() {
     if (amount !== null && amount > 0 && col.first >= 0) {
       const share = (col.ballot >= 0 ? num_(raw[i][col.ballot]) : null) || (col.share >= 0 ? num_(raw[i][col.share]) : null) || 0;
       const fin = col.choice >= 0 && col.choice !== col.first ? text[i][col.choice] : '';
+      const back = col.refundSum >= 0 ? num_(raw[i][col.refundSum]) : null;
       bump(survey.first, surveyName(text[i][col.first], false), share);
-      bump(survey.final, surveyName(fin, true), share);
+      const finName = surveyName(fin, true);
+      bump(survey.final, finName, finName === 'Повернення' && back !== null ? back : share);
       if (norm_(fin) === norm_(BALLOT_REFUND)) survey.refunded++;
       // Для картки квартири: перше й остаточне рішення
       const f1 = norm_(text[i][col.first]);
@@ -153,7 +157,7 @@ function buildData_() {
       svFinal = !f2 || f2 === 'немає відповіді' ? '' : f2 === 'повернути' ? 'Повернути'
         : f2 === norm_(BALLOT_REFUND) ? BALLOT_REFUND
         : (BALLOT_OPTIONS.filter(o => norm_(o) === f2)[0] || String(fin).trim());
-      svShare = share;
+      svShare = (svFinal === 'Повернути' || svFinal === BALLOT_REFUND) && back !== null ? back : share;
     }
     const note = col.note >= 0 ? raw[i][col.note] : '';
     const noteText = col.note >= 0 ? text[i][col.note] : '';
@@ -163,6 +167,8 @@ function buildData_() {
       const choice = norm_(text[i][col.choice]);
       const sum = col.ballot >= 0 ? num_(raw[i][col.ballot]) || 0 : 0;
       if (choice === norm_(BALLOT_REFUND)) {
+        const back = col.refundSum >= 0 ? num_(raw[i][col.refundSum]) : null;
+        const sum = back !== null ? back : (col.ballot >= 0 ? num_(raw[i][col.ballot]) || 0 : 0);
         myChoice = BALLOT_REFUND; mySum = sum;
         ballots.refunded.count++;
         ballots.refunded.amount += sum;
