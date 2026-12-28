@@ -138,12 +138,22 @@ function buildData_() {
     if (!apt) continue;
     const amount = num_(raw[i][col.amount]);
     const plan = col.plan >= 0 ? num_(raw[i][col.plan]) : null;
+    let svFirst = '', svFinal = '', svShare = 0;
     if (amount !== null && amount > 0 && col.first >= 0) {
       const share = (col.ballot >= 0 ? num_(raw[i][col.ballot]) : null) || (col.share >= 0 ? num_(raw[i][col.share]) : null) || 0;
       const fin = col.choice >= 0 && col.choice !== col.first ? text[i][col.choice] : '';
       bump(survey.first, surveyName(text[i][col.first], false), share);
       bump(survey.final, surveyName(fin, true), share);
       if (norm_(fin) === norm_(BALLOT_REFUND)) survey.refunded++;
+      // Для картки квартири: перше й остаточне рішення
+      const f1 = norm_(text[i][col.first]);
+      svFirst = !f1 || f1 === 'без анкети' ? '' : f1 === norm_(BALLOT_REFUND) ? 'Повернути кошти'
+        : (BALLOT_OPTIONS.filter(o => norm_(o) === f1)[0] || String(text[i][col.first]).trim());
+      const f2 = norm_(fin);
+      svFinal = !f2 || f2 === 'немає відповіді' ? '' : f2 === 'повернути' ? 'Повернути'
+        : f2 === norm_(BALLOT_REFUND) ? BALLOT_REFUND
+        : (BALLOT_OPTIONS.filter(o => norm_(o) === f2)[0] || String(fin).trim());
+      svShare = share;
     }
     const note = col.note >= 0 ? raw[i][col.note] : '';
     const noteText = col.note >= 0 ? text[i][col.note] : '';
@@ -186,6 +196,7 @@ function buildData_() {
         method: paymentMethod_(note),
       };
       if (myChoice) { item.choice = myChoice; item.ballot = mySum; }
+      if (col.first >= 0) { item.first = svFirst; item.final = svFinal; item.share = svShare; }
       // Частково оплатили і ще доплатять: сума з «Планових оплат» іде в прогноз,
       // але квартира рахується один раз — серед тих, хто вніс
       if (plan !== null) {

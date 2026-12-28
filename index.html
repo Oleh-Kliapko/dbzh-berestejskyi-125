@@ -1447,6 +1447,7 @@
     if (color) { var sw = el('span', 'sw'); sw.style.setProperty('--c', color); d.appendChild(sw); }
     var max = Math.floor((a.amount || 0) / 3 / 50) * 50;
     var txt;
+    if (hasDec && 'first' in a) return surveyLines(a);
     if (a.choice === 'Повернено') txt = 'Частку залишку повернено: ' + money(a.ballot || 0) + '.';
     else if (window.SITE_CONFIG && window.SITE_CONFIG.decision) {
       var dc = window.SITE_CONFIG.decision;
@@ -1459,6 +1460,27 @@
     }
     d.appendChild(document.createTextNode(txt));
     return d;
+  }
+
+  // Картка квартири після зборів: перше рішення (анкета) і остаточне (повторне опитування)
+  function surveyLines(a) {
+    var box = el('div', 'ballot-line num');
+    var ap = function (v) { return String(v).replace(/'/g, '\u2019'); };
+    var share = a.share ? ', ' + money(a.share) : '';
+    var l1 = el('div');
+    l1.appendChild(el('b', null, 'Перше рішення: '));
+    l1.appendChild(document.createTextNode(a.first ? ap(a.first) + share : 'анкету не здавали (частка ⅓ внеску' + (a.share ? ' — ' + money(a.share) : '') + ')'));
+    var l2 = el('div');
+    l2.appendChild(el('b', null, 'Остаточне рішення: '));
+    var dl = (window.SITE_CONFIG && window.SITE_CONFIG.surveyDeadline) || '15.01.2027';
+    var fin = a.final === 'Повернено' ? 'кошти повернено' + share
+      : a.final === 'Повернути' ? 'повернути кошти' + share + ' (ще не повернено)'
+      : a.final ? ap(a.final)
+      : 'чекаємо відповідь до ' + dl + ' (без відповіді частка лишається на ДБЖ для води)';
+    l2.appendChild(document.createTextNode(fin));
+    box.appendChild(l1);
+    box.appendChild(l2);
+    return box;
   }
 
   function renderContacts() {
