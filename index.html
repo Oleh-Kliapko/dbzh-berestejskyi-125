@@ -343,6 +343,7 @@
   .st-eq { margin: 0 0 10px; padding-left: 18px; }
   .facts { margin: 0; }
   .facts div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .facts dd a { color: inherit; text-underline-offset: 3px; }
   .facts dt { color: var(--muted); margin: 0; flex: 0 1 auto; min-width: 0; }
   .facts dd { margin: 0; font-weight: 600; text-align: right; flex: 1 1 55%; min-width: 0; overflow-wrap: anywhere; }
   .st-note a { color: var(--paid); }
@@ -1845,7 +1846,13 @@
       }
       if (s.facts && s.facts.length) {
         var dl = el('dl', 'facts num');
-        s.facts.forEach(function (f) { var d = el('div'); d.appendChild(el('dt', null, f[0])); d.appendChild(el('dd', null, f[1])); dl.appendChild(d); });
+        s.facts.forEach(function (f) {
+          var d = el('div'); d.appendChild(el('dt', null, f[0]));
+          var v = f[1], dd;
+          if (v && typeof v === 'object') { dd = el('dd'); var a = el('a', null, v.text); a.href = v.href; a.target = '_blank'; a.rel = 'noopener'; dd.appendChild(a); }
+          else dd = el('dd', null, v);
+          d.appendChild(dd); dl.appendChild(d);
+        });
         if (s.fund) [['Накопичено', 'fundFactHave'], ['Бракує', 'fundFactNeed']].forEach(function (f) {
           var d = el('div'), dd = el('dd', null, '…'); dd.id = f[1];
           d.appendChild(el('dt', null, f[0])); d.appendChild(dd); dl.appendChild(d);
