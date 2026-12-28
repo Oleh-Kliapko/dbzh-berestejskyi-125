@@ -1090,7 +1090,7 @@
   }
 
   // Опитування «до / після зборів»: лише підсумки за варіантами
-  var SURVEY_COLORS = { 'резерв': 'var(--s1)', 'дбж для води': 'var(--s2)', 'шлагбаум': 'var(--s3)', "ліфти свого під'їзду": 'var(--s4)', 'повернення': 'var(--s5)', 'без анкети': 'var(--muted)', 'чекаємо відповідь': 'var(--muted)' };
+  var SURVEY_COLORS = { 'резерв': 'var(--s1)', 'дбж для води': 'var(--s2)', 'шлагбаум': 'var(--s3)', "ліфти свого під'їзду": 'var(--s4)', 'повернення': 'var(--s5)', 'повернути': 'var(--s5)', 'без анкети': 'var(--muted)', 'чекаємо відповідь': 'var(--muted)' };
   function renderSurvey(sv, dec, unalloc) {
     $('splitTitle').textContent = 'Опитування: до і після зборів';
     $('splitNote').textContent = dec.surveyNote || '';
@@ -1107,7 +1107,13 @@
       });
     }
     drawPie($('pieFirst'), $('legFirst'), items(sv.first), 'квартир');
-    drawPie($('pieFinal'), $('legFinal'), items(sv.final, sv.refunded || 0), 'квартир');
+    // Після зборів — лише гроші, що є на руках: уже повернене до зборів не показуємо
+    var refC = sv.refunded || 0, refA = (data.ballots && data.ballots.refunded && data.ballots.refunded.amount) || 0;
+    var fin = (sv.final || []).map(function (o) {
+      if (String(o.name).toLowerCase() !== 'повернення') return o;
+      return { name: 'Повернути', count: Math.max(o.count - refC, 0), amount: Math.max(o.amount - refA, 0) };
+    });
+    drawPie($('pieFinal'), $('legFinal'), items(fin, 0), 'квартир');
     $('survey').classList.remove('hidden');
   }
 
