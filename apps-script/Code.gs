@@ -30,7 +30,15 @@ const COLS = {
   // Рішення щодо частки залишку: спершу «Остаточне рішення», якщо його немає — перша анкета
   choice: ['Остаточне рішення', 'Перше рішення по анкетам', 'Анкета: куди'],
   ballot: 'Сума за анкетою, грн',
+  // Для підсумків опитування «до / після зборів»
+  first: ['Перше рішення по анкетам', 'Анкета: куди'],
+  share: 'Макс. ⅓ внеску, грн',
 };
+
+// Опитування: до зборів (перше рішення за анкетами) і після (повторне опитування).
+// На сайт ідуть лише підсумки за варіантами — кількість квартир і сума часток.
+const SURVEY_FIRST = ['ДБЖ для води', 'Шлагбаум', "Ліфти свого під'їзду", 'Резерв', 'Повернення', 'Без анкети'];
+const SURVEY_FINAL = ['ДБЖ для води', 'Повернення', 'Чекаємо відповідь', 'Шлагбаум', "Ліфти свого під'їзду", 'Резерв'];
 
 // Анкети на розподіл залишку: варіанти зі стовпця «Анкета: куди» (порядок = порядок на сайті).
 // На сайт ідуть лише підсумки, без того, хто що обрав.
@@ -111,12 +119,32 @@ function buildData_() {
     submitted: 0,
   };
   let collected = 0, paidCount = 0, forecast = 0, plannedCount = 0, refusedCount = 0, latestPayment = null;
+  const mk = names => names.map(n => ({ name: n, count: 0, amount: 0 }));
+  const survey = { first: mk(SURVEY_FIRST), final: mk(SURVEY_FINAL), refunded: 0 };
+  const bump = (list, name, sum) => {
+    const o = list.filter(x => norm_(x.name) === norm_(name))[0];
+    if (o) { o.count++; o.amount += sum; }
+  };
+  const surveyName = (v, isFinal) => {
+    const c = norm_(v);
+    if (c === norm_(BALLOT_REFUND) || c === 'повернути') return 'Повернення';
+    if (!c || c === 'без анкети' || c === 'немає відповіді') return isFinal ? 'Чекаємо відповідь' : 'Без анкети';
+    const opt = BALLOT_OPTIONS.filter(o => norm_(o) === c)[0];
+    return opt || (isFinal ? 'Чекаємо відповідь' : 'Без анкети');
+  };
 
   for (let i = headerRow + 1; i < raw.length; i++) {
     const apt = text[i][col.apt].trim();
     if (!apt) continue;
     const amount = num_(raw[i][col.amount]);
     const plan = col.plan >= 0 ? num_(raw[i][col.plan]) : null;
+    if (amount !== null && amount > 0 && col.first >= 0) {
+      const share = (col.ballot >= 0 ? num_(raw[i][col.ballot]) : null) || (col.share >= 0 ? num_(raw[i][col.share]) : null) || 0;
+      const fin = col.choice >= 0 && col.choice !== col.first ? text[i][col.choice] : '';
+      bump(survey.first, surveyName(text[i][col.first], false), share);
+      bump(survey.final, surveyName(fin, true), share);
+      if (norm_(fin) === norm_(BALLOT_REFUND)) survey.refunded++;
+    }
     const note = col.note >= 0 ? raw[i][col.note] : '';
     const noteText = col.note >= 0 ? text[i][col.note] : '';
 
@@ -210,6 +238,7 @@ function buildData_() {
     apartments: apartments,
     expenses: expenses_(text, raw, tz),
     ballots: col.choice >= 0 ? ballots : null,
+    survey: col.first >= 0 ? survey : null,
   };
 }
 

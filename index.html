@@ -203,6 +203,8 @@
   .pie-legend .pl span.nm { flex: 1; min-width: 0; }
   .pie-legend .pl b { white-space: nowrap; }
   .pie-legend .pl em { font-style: normal; color: var(--muted); white-space: nowrap; min-width: 34px; text-align: right; }
+  .pie-legend .pl small { display: block; color: var(--muted); font-size: 12px; }
+  .survey .pie-wrap { margin-top: 8px; }
   .bal-after.short { background: var(--plan-soft); }
   .bal-after .meta { margin-top: 2px; }
 
@@ -577,16 +579,30 @@
 
   <section class="card hidden" id="splitCard">
     <details class="acc" id="splitAcc">
-      <summary><h2>Результати анкетування</h2><span class="acc-hint">показати</span></summary>
+      <summary><h2 id="splitTitle">Результати анкетування</h2><span class="acc-hint">показати</span></summary>
       <p class="exp-note" id="splitNote"></p>
       <div class="pie-wrap hidden" id="splitPie">
         <svg viewBox="0 0 120 120" class="pie" role="img" id="pieSvg"></svg>
         <div class="pie-legend" id="pieLegend"></div>
       </div>
-      <h3 class="exp-sub">За сумою</h3>
-      <div class="bar split" id="splitBar" aria-hidden="true"></div>
-      <table class="exp num split"><tbody id="splitRows"></tbody></table>
-      <div class="bal num" id="splitBal"></div>
+      <div class="survey hidden" id="survey">
+        <h3 class="exp-sub">До зборів — анкети</h3>
+        <div class="pie-wrap">
+          <svg viewBox="0 0 120 120" class="pie" role="img" id="pieFirst"></svg>
+          <div class="pie-legend" id="legFirst"></div>
+        </div>
+        <h3 class="exp-sub">Після зборів — повторне опитування</h3>
+        <div class="pie-wrap">
+          <svg viewBox="0 0 120 120" class="pie" role="img" id="pieFinal"></svg>
+          <div class="pie-legend" id="legFinal"></div>
+        </div>
+      </div>
+      <div id="splitSum">
+        <h3 class="exp-sub">За сумою</h3>
+        <div class="bar split" id="splitBar" aria-hidden="true"></div>
+        <table class="exp num split"><tbody id="splitRows"></tbody></table>
+        <div class="bal num" id="splitBal"></div>
+      </div>
     </details>
   </section>
 
@@ -981,8 +997,15 @@
   // Розподіл залишку за анкетами (лише підсумки, без того, хто що обрав)
   function renderSplit(t, projs) {
     var card = $('splitCard'), b = data.ballots;
-    // Після рішення зборів результати анкет на сайті не показуємо — є протокол
-    if (!b || !b.options || (window.SITE_CONFIG && window.SITE_CONFIG.decision)) { card.classList.add('hidden'); return; }
+    var dec0 = window.SITE_CONFIG && window.SITE_CONFIG.decision;
+    // Після рішення зборів — дві діаграми: до зборів (анкети) і після (повторне опитування)
+    if (dec0) {
+      if (!data.survey) { card.classList.add('hidden'); return; }
+      renderSurvey(data.survey, dec0);
+      card.classList.remove('hidden');
+      return;
+    }
+    if (!b || !b.options) { card.classList.add('hidden'); return; }
     var spent = 0; // оплати з самого залишку (ДБЖ води) його не зменшують
     projs.forEach(function (pr) { if (!pr.cfg.fund) spent += pr.paid; });
     var rest = Math.max(t.collected - spent, 0);
@@ -1061,13 +1084,38 @@
     card.classList.remove('hidden');
   }
 
+  // Опитування «до / після зборів»: лише підсумки за варіантами
+  var SURVEY_COLORS = { 'резерв': 'var(--s1)', 'дбж для води': 'var(--s2)', 'шлагбаум': 'var(--s3)', "ліфти свого під'їзду": 'var(--s4)', 'повернення': 'var(--s5)', 'без анкети': 'var(--muted)', 'чекаємо відповідь': 'var(--muted)' };
+  function renderSurvey(sv, dec) {
+    $('splitTitle').textContent = 'Опитування: до і після зборів';
+    $('splitNote').textContent = dec.surveyNote || '';
+    $('splitPie').classList.add('hidden');
+    $('splitSum').classList.add('hidden');
+    function items(list, refunded) {
+      return (list || []).filter(function (o) { return o.count > 0; }).map(function (o) {
+        var key = String(o.name).toLowerCase().replace(/[\u2019`]/g, "'");
+        var meta = money(o.amount);
+        if (key === 'повернення' && refunded) meta += ' · уже повернено ' + apts(refunded);
+        return { name: String(o.name).replace(/'/g, '\u2019'), n: o.count, c: SURVEY_COLORS[key] || 'var(--none)', meta: meta };
+      });
+    }
+    drawPie($('pieFirst'), $('legFirst'), items(sv.first), 'квартир');
+    drawPie($('pieFinal'), $('legFinal'), items(sv.final, sv.refunded), 'квартир');
+    $('survey').classList.remove('hidden');
+  }
+
   // Кругова діаграма: скільки квартир (анкет) обрали кожен варіант
   function renderPie(b, refCount) {
-    var wrap = $('splitPie'), svg = $('pieSvg'), leg = $('pieLegend');
+    var wrap = $('splitPie');
     var items = b.options.map(function (o, i) { return { name: String(o.name).replace(/'/g, '\u2019'), n: o.count, c: 'var(--s' + (i + 1) + ')' }; });
     if (refCount) items.push({ name: 'Повернено', n: refCount, c: 'var(--s5)' });
+    if (!drawPie($('pieSvg'), $('pieLegend'), items, 'анкет')) { wrap.classList.add('hidden'); return; }
+    wrap.classList.remove('hidden');
+  }
+
+  function drawPie(svg, leg, items, unit) {
     var total = items.reduce(function (a, x) { return a + x.n; }, 0);
-    if (!total) { wrap.classList.add('hidden'); return; }
+    if (!total) return false;
     var NS = 'http://www.w3.org/2000/svg', r = 48, C = 2 * Math.PI * r, gap = items.filter(function (x) { return x.n; }).length > 1 ? 2 : 0;
     svg.textContent = '';
     var off = 0;
@@ -1092,7 +1140,7 @@
     num.textContent = total;
     var lbl = document.createElementNS(NS, 'text');
     lbl.setAttribute('class', 'c-lbl'); lbl.setAttribute('x', 60); lbl.setAttribute('y', 76);
-    lbl.textContent = plural(total, 'анкета', 'анкети', 'анкет');
+    lbl.textContent = unit === 'квартир' ? plural(total, 'квартира', 'квартири', 'квартир') : plural(total, 'анкета', 'анкети', 'анкет');
     svg.appendChild(num); svg.appendChild(lbl);
     svg.setAttribute('aria-label', 'Вибір за кількістю квартир: ' + items.map(function (x) { return x.name + ' ' + x.n; }).join(', '));
 
@@ -1102,12 +1150,14 @@
       var d = el('div', 'pl');
       var sw = el('span', 'sw'); sw.style.setProperty('--c', x.c);
       d.appendChild(sw);
-      d.appendChild(el('span', 'nm', x.name));
+      var nm = el('span', 'nm', x.name);
+      if (x.meta) nm.appendChild(el('small', null, x.meta));
+      d.appendChild(nm);
       d.appendChild(el('b', null, String(x.n)));
       d.appendChild(el('em', null, Math.round(x.n / total * 100) + '%'));
       leg.appendChild(d);
     });
-    wrap.classList.remove('hidden');
+    return true;
   }
 
   function renderEntrances() {
