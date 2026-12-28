@@ -1348,7 +1348,10 @@
     if (!pr) { card.classList.add('hidden'); return; }
     var cfg = pr.cfg, goal = pr.cost, spentOther = 0;
     projs.forEach(function (p) { if (p !== pr) spentOther += p.paid; });
-    var have = Math.max(t.collected - spentOther - refundedSum(), 0);
+    var gross = Math.max(t.collected - spentOther - refundedSum(), 0);
+    var back = refundPending(), wait = surveyWaiting();
+    // Ті, хто за повторним опитуванням забирає кошти, — ще не повернені, але на воду не йдуть
+    var have = Math.max(gross - back.amount, 0);
     var need = Math.max(goal - have, 0), prom = t.forecast || 0;
     var pct = goal ? Math.min(Math.floor(have / goal * 100), 100) : 0;
 
@@ -1361,7 +1364,9 @@
     $('fundNeedCap').textContent = need ? 'бракує' : (have > goal ? 'понад ціль ' + money(have - goal) + ' — у резерв' : 'всю суму');
     $('fundProm').textContent = money(prom);
 
-    var parts = [], since = have - (cfg.decidedAmount || 0);
+    var parts = [], since = gross - (cfg.decidedAmount || 0);
+    if (back.amount) parts.push('Без ' + money(back.amount) + ', які повертаємо за повторним опитуванням (' + apts(back.count) + ').');
+    if (wait.amount) parts.push('Ще ' + money(wait.amount) + ' — у ' + apts(wait.count) + ', які поки не відповіли (без відповіді частка лишається на воді, вже враховано).');
     if (need && prom) parts.push(prom >= need ? 'Якщо обіцяне внесуть, суми вистачить.' : 'Навіть з обіцяним бракуватиме ' + money(need - prom) + '.');
     if (cfg.decidedOn) parts.push(since > 0 ? 'Після зборів ' + dm(cfg.decidedOn) + ' додалося ' + money(since) + '.' : since === 0 ? 'Після зборів ' + dm(cfg.decidedOn) + ' нових внесків ще не було.' : '');
     if (pr.paid) parts.push('Вже оплачено ' + money(pr.paid) + '.');
@@ -1376,6 +1381,16 @@
       if ($(x[0])) $(x[0]).textContent = x[1];
     });
     card.classList.remove('hidden');
+  }
+  // Повторне опитування: скільки ще треба повернути (без уже повернених) і скільки чекають відповіді
+  function refundPending() {
+    var sv = data.survey, o = sv && (sv.final || []).filter(function (x) { return String(x.name).toLowerCase() === 'повернення'; })[0];
+    if (!o) return { count: 0, amount: 0 };
+    return { count: Math.max(o.count - (sv.refunded || 0), 0), amount: Math.max(o.amount - refundedSum(), 0) };
+  }
+  function surveyWaiting() {
+    var sv = data.survey, o = sv && (sv.final || []).filter(function (x) { return String(x.name).toLowerCase() === 'чекаємо відповідь'; })[0];
+    return o ? { count: o.count, amount: o.amount } : { count: 0, amount: 0 };
   }
   function dm(iso) { return iso.slice(8, 10) + '.' + iso.slice(5, 7); }
 
