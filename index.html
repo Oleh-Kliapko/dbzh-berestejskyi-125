@@ -1099,9 +1099,10 @@
     function items(list, refunded) {
       return (list || []).filter(function (o) { return o.count > 0; }).map(function (o) {
         var key = String(o.name).toLowerCase().replace(/[\u2019`]/g, "'");
-        var meta = money(o.amount);
+        // До ДБЖ для води (після зборів) одразу додаємо нерозподілену частину залишку
+        var amt = o.amount + (key === 'дбж для води' && unalloc && refunded !== undefined ? unalloc : 0);
+        var meta = money(amt);
         if (key === 'повернення' && refunded) meta += ' · уже повернено ' + apts(refunded);
-        if (key === 'дбж для води' && unalloc && refunded !== undefined) meta += ' + ' + money(unalloc) + ' не розписано в анкетах = ' + money(o.amount + unalloc);
         return { name: String(o.name).replace(/'/g, '\u2019'), n: o.count, c: SURVEY_COLORS[key] || 'var(--none)', meta: meta };
       });
     }
