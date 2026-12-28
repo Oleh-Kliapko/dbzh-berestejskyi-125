@@ -545,7 +545,8 @@
         </div>
       </details>
       <div class="bal-row hidden" id="flowRefRow"><span id="flowRefLabel"></span><b id="flowRef"></b></div>
-      <div class="bal-row total"><span>Залишок коштів</span><b id="flowLeft"></b></div>
+      <div class="bal-row hidden" id="flowBackRow"><span id="flowBackLabel"></span><b id="flowBack"></b></div>
+      <div class="bal-row total"><span id="flowLeftLabel">Залишок коштів</span><b id="flowLeft"></b></div>
     </div>
   </section>
 
@@ -990,7 +991,15 @@
       $('flowRef').textContent = '− ' + money(refunded);
     }
     refRow.classList.toggle('hidden', !refunded);
-    $('flowLeft').textContent = money(t.collected - spent - refunded);
+    // Ще не повернено, але за повторним опитуванням повертаємо — віднімаємо одразу
+    var back = refundPending();
+    if (back.amount) {
+      $('flowBackLabel').textContent = 'Буде повернуто' + (back.count ? ' (' + apts(back.count) + ')' : '');
+      $('flowBack').textContent = '− ' + money(back.amount);
+    }
+    $('flowBackRow').classList.toggle('hidden', !back.amount);
+    $('flowLeftLabel').textContent = back.amount ? 'Залишок коштів (після повернень)' : 'Залишок коштів';
+    $('flowLeft').textContent = money(t.collected - spent - refunded - back.amount);
     card.classList.remove('hidden');
   }
 
