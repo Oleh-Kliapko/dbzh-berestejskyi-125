@@ -260,7 +260,7 @@
   .acc-hint { font-size: 14px; color: var(--muted); font-weight: 400; margin-left: auto; }
   .acc[open] .acc-hint { display: none; }
   .acc > .list { margin-top: 14px; }
-  #splitAcc[open] > summary { margin-bottom: 10px; }
+  #splitAcc[open] > summary, #heatAcc[open] > summary, #waterAcc[open] > summary { margin-bottom: 10px; }
   #waterCard { scroll-margin-top: 68px; }
   .fund-line { margin: 12px 0 0; font-size: 14px; }
   .fund-why { margin-top: 12px; font-size: 14px; color: var(--muted); }
@@ -490,8 +490,25 @@
     <div class="bar-caption num" id="barCaption"></div>
   </section>
 
+  <section class="card hidden" id="heatCard">
+    <details class="acc" id="heatAcc">
+      <summary><h2 id="heatTitle"></h2><span class="acc-hint">показати</span></summary>
+      <div class="meta">Сплачено</div>
+      <div class="big num" id="heatPaid"></div>
+      <div class="sub num" id="heatOf"></div>
+      <div class="bar" aria-hidden="true"><i class="p" id="heatBar"></i></div>
+      <div class="stats">
+        <div class="stat"><b class="num" id="heatState"></b><span id="heatStateCap"></span></div>
+        <div class="stat"><b class="num" id="heatExtra"></b><span id="heatExtraCap"></span></div>
+      </div>
+      <p class="fund-line num" id="heatLine"></p>
+      <div id="heatChart"></div>
+    </details>
+  </section>
+
   <section class="card hidden" id="waterCard">
-    <h2 id="fundTitle"></h2>
+    <details class="acc" id="waterAcc" open>
+    <summary><h2 id="fundTitle"></h2><span class="acc-hint">показати</span></summary>
     <div class="meta">Накопичено</div>
     <div class="big num" id="fundHave"></div>
     <div class="sub num" id="fundOf"></div>
@@ -503,6 +520,7 @@
     <p class="fund-line num" id="fundLine"></p>
     <div id="fundChart"></div>
     <details class="fund-why"><summary>Чому саме на воду</summary><p id="decisionText"></p></details>
+    </details>
   </section>
 
   <section class="card hidden" id="goalsCard">
@@ -760,6 +778,7 @@
     $('refund').textContent = info.refund || '';
 
     var projs = projectData();
+    renderHeat(projs);
     renderFund(t, projs);
     renderGoals(t, projs);
     renderExpenses(t, projs);
@@ -1352,6 +1371,39 @@
   }
 
   // Картка окремої цілі (config.projects → fund: true): прогрес і динаміка
+  // Картка вже встановленого ДБЖ (опалення): оплати за етапами, згорнута в акордеон
+  function lc1(s) { s = String(s || ''); return s.charAt(0).toLowerCase() + s.slice(1); }
+  function renderHeat(projs) {
+    var pr = projs.filter(function (p) { return p.cfg.id === 'heating'; })[0], card = $('heatCard');
+    if (!pr || !pr.stagesPaid) { card.classList.add('hidden'); return; }
+    var cfg = pr.cfg, cost = pr.stagesCost || pr.stagesPaid, paid = pr.stagesPaid;
+    var pct = cost ? Math.min(Math.round(paid / cost * 100), 100) : 0;
+    $('heatTitle').textContent = cfg.icon + ' ' + cfg.title;
+    $('heatPaid').textContent = money(paid);
+    $('heatOf').textContent = pct + '% з ' + money(cost) + (cfg.vendor ? ' (' + cfg.vendor + ')' : '');
+    $('heatBar').style.width = Math.min(paid / cost * 100, 100) + '%';
+    var done = paid >= cost;
+    $('heatState').textContent = done ? '✓ працює' : 'монтаж';
+    $('heatStateCap').textContent = cfg.since ? 'з ' + cfg.since : (done ? 'оплачено повністю' : 'залишилось ' + money(cost - paid));
+    $('heatExtra').textContent = pr.othersPaid ? money(pr.othersPaid) : '—';
+    $('heatExtraCap').textContent = pr.othersPaid ? pr.others.map(function (x) { return lc1(x.name); }).join(', ') : 'додаткових витрат немає';
+    $('heatLine').textContent = 'Етапи оплати: ' + pr.items.filter(function (x) { return x.paid; }).map(function (x) {
+      return lc1(x.name) + ' — ' + money(x.paid) + (x.date ? ' (' + x.date + ')' : '');
+    }).join('; ') + '.';
+    // Динаміка оплат за етапами
+    var box = $('heatChart'); box.textContent = '';
+    var yr = String(data.asOf || '').match(/\d{4}/), y = yr ? yr[0] : String(new Date().getFullYear()), sum = 0, pts = [];
+    pr.items.forEach(function (x) {
+      var m = String(x.date || '').match(/^(\d{1,2})\.(\d{1,2})/);
+      if (!x.paid || !m) return;
+      var iso = y + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+      if (!pts.length) { var d0 = new Date(Date.parse(iso) - 864e5).toISOString().slice(0, 10); pts.push([d0, 0]); }
+      sum += x.paid; pts.push([iso, sum]);
+    });
+    if (pts.length > 1) box.appendChild(fundChart(pts, cost, 'Динаміка: сплачено за ДБЖ для опалення'));
+    card.classList.remove('hidden');
+  }
+
   function renderFund(t, projs) {
     var pr = projs.filter(function (p) { return p.cfg.fund; })[0], card = $('waterCard');
     if (!pr) { card.classList.add('hidden'); return; }
@@ -1421,8 +1473,9 @@
     return pts;
   }
 
-  function fundChart(pts, goal) {
-    var NS = 'http://www.w3.org/2000/svg', DAY = 864e5, title = 'Динаміка: накопичено на воду';
+  function fundChart(pts, goal, title) {
+    var NS = 'http://www.w3.org/2000/svg', DAY = 864e5;
+    title = title || 'Динаміка: накопичено на воду';
     function sv(tag, attrs, text) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; }
     var days = pts.map(function (p) { return Date.parse(p[0]) / DAY; });
     var wrap = el('div', 'chart'), head = el('div', 'chart-h'), lbl = el('small', 'chart-lbl', title), holder = el('div', 'chart-svg');
@@ -1435,7 +1488,9 @@
       var y = function (v) { return T + (1 - v / max) * (H - T - B); };
       holder.textContent = '';
       var s = sv('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': title + ': ' + money(pts[pts.length - 1][1]) + ' з ' + money(goal) });
-      [0, 100000, 200000].forEach(function (v) {
+      var step = max > 450000 ? 200000 : 100000, ticks = [];
+      for (var tv = 0; tv < max * 0.92; tv += step) ticks.push(tv);
+      ticks.forEach(function (v) {
         s.appendChild(sv('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), 'class': 'c-grid' }));
         s.appendChild(sv('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end', 'class': 'c-lab' }, v ? v / 1000 + ' тис' : '0'));
       });

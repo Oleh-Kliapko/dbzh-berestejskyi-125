@@ -31,7 +31,7 @@ window.SITE_CONFIG = {
   ballotDeadline: '23.12 включно',
   projects: [
     {
-      id: 'heating', icon: '🔥', title: 'ДБЖ для насосів опалення', short: 'опалення',
+      id: 'heating', icon: '🔥', title: 'ДБЖ для насосів опалення', short: 'опалення', since: '14.12.2026',
       vendor: 'ТОВ «ВіВіДі-Енерджі»',
       items: [
         { key: 'завдаток', name: 'Завдаток на закупівлю обладнання', amount: 160000, status: 'paid', date: '08.12' },
