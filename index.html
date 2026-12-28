@@ -1001,7 +1001,12 @@
     // Після рішення зборів — дві діаграми: до зборів (анкети) і після (повторне опитування)
     if (dec0) {
       if (!data.survey) { card.classList.add('hidden'); return; }
-      renderSurvey(data.survey, dec0);
+      var spent0 = 0;
+      projs.forEach(function (pr) { if (!pr.cfg.fund) spent0 += pr.paid; });
+      var shares = 0;
+      (data.survey.final || []).forEach(function (o) { shares += o.amount || 0; });
+      // Не розписано в анкетах: залишок після опалення мінус частки всіх квартир → ДБЖ для води
+      renderSurvey(data.survey, dec0, Math.max(t.collected - spent0 - shares, 0));
       card.classList.remove('hidden');
       return;
     }
@@ -1086,7 +1091,7 @@
 
   // Опитування «до / після зборів»: лише підсумки за варіантами
   var SURVEY_COLORS = { 'резерв': 'var(--s1)', 'дбж для води': 'var(--s2)', 'шлагбаум': 'var(--s3)', "ліфти свого під'їзду": 'var(--s4)', 'повернення': 'var(--s5)', 'без анкети': 'var(--muted)', 'чекаємо відповідь': 'var(--muted)' };
-  function renderSurvey(sv, dec) {
+  function renderSurvey(sv, dec, unalloc) {
     $('splitTitle').textContent = 'Опитування: до і після зборів';
     $('splitNote').textContent = dec.surveyNote || '';
     $('splitPie').classList.add('hidden');
@@ -1096,11 +1101,12 @@
         var key = String(o.name).toLowerCase().replace(/[\u2019`]/g, "'");
         var meta = money(o.amount);
         if (key === 'повернення' && refunded) meta += ' · уже повернено ' + apts(refunded);
+        if (key === 'дбж для води' && unalloc && refunded !== undefined) meta += ' + ' + money(unalloc) + ' не розписано в анкетах = ' + money(o.amount + unalloc);
         return { name: String(o.name).replace(/'/g, '\u2019'), n: o.count, c: SURVEY_COLORS[key] || 'var(--none)', meta: meta };
       });
     }
     drawPie($('pieFirst'), $('legFirst'), items(sv.first), 'квартир');
-    drawPie($('pieFinal'), $('legFinal'), items(sv.final, sv.refunded), 'квартир');
+    drawPie($('pieFinal'), $('legFinal'), items(sv.final, sv.refunded || 0), 'квартир');
     $('survey').classList.remove('hidden');
   }
 
