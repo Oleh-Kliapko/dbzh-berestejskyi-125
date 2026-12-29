@@ -1701,7 +1701,10 @@
     else if (dis > 50) cell('Віддають батареї', kw(dis));
     var ls = liveStation();
     if (!stale && !gridOn && load > 100 && ls.capacityKwh) {
-      var left = (soc - (ls.minSoc || 10)) / 100 * ls.capacityKwh / (load / 1000);
+      // Беремо потужність розряду батарей: вона вже містить власне споживання інвертора і втрати на перетворення.
+      // Якщо її немає — споживання насосів + ~10 % на інвертор.
+      var drain = dis > 100 ? Math.max(dis, load) : load * 1.1;
+      var left = (soc - (ls.minSoc || 10)) / 100 * ls.capacityKwh / (drain / 1000);
       if (left > 0) cell('Вистачить ще', '≈ ' + durText(Math.round(left * 6) * 10));
     }
     if (hist && hist.offTodayMin != null)
