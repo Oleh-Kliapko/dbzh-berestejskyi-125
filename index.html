@@ -1426,7 +1426,7 @@
     $('fundBar').style.width = Math.min(have / goal * 100, 100) + '%';
     $('fundBarPlan').style.width = Math.min(prom, need) / goal * 100 + '%';
     $('fundNeed').textContent = need ? money(need) : '✓ зібрано';
-    $('fundNeedCap').textContent = need ? 'бракує' : (have > goal ? 'понад ціль ' + money(have - goal) + ' — у резерв' : 'всю суму');
+    $('fundNeedCap').textContent = need ? (pr.paid ? 'доплатити інсталятору' : 'бракує') : (have > goal ? 'понад ціль ' + money(have - goal) + ' — у резерв' : 'всю суму');
     $('fundProm').textContent = money(prom);
 
     var parts = [], since = gross - (cfg.decidedAmount || 0);
@@ -1434,7 +1434,7 @@
     if (wait.amount) parts.push('Ще ' + money(wait.amount) + ' — у ' + apts(wait.count) + ', які поки не відповіли: не враховано, доки не визначаться.');
     if (need && prom) parts.push(prom >= need ? 'Якщо обіцяне внесуть, суми вистачить.' : 'Навіть з обіцяним бракуватиме ' + money(need - prom) + '.');
     if (cfg.decidedOn) parts.push(since > 0 ? 'Після зборів ' + dm(cfg.decidedOn) + ' додалося ' + money(since) + '.' : since === 0 ? 'Після зборів ' + dm(cfg.decidedOn) + ' нових внесків ще не було.' : '');
-    if (pr.paid) parts.push('Вже оплачено ' + money(pr.paid) + '.');
+    if (pr.paid) parts.push((cfg.since ? 'Станцію встановлено ' + cfg.since + '. ' : '') + 'Сплачено ' + money(pr.paid) + (pr.paid < goal ? ', ще ' + money(goal - pr.paid) + ' доплатимо інсталятору.' : '.'));
     $('fundLine').textContent = parts.filter(Boolean).join(' ');
 
     var dec = (window.SITE_CONFIG && window.SITE_CONFIG.decision) || {};
