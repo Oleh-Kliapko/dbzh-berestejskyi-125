@@ -162,6 +162,7 @@
   .bal-row b { white-space: nowrap; }
   .bal-row.total span { color: var(--text); font-weight: 600; }
   .bal-row.total b { font-size: 19px; }
+  .bal-row.total b.neg { color: var(--refused); }
   .bal-after { margin-top: 10px; border-radius: 12px; padding: 10px 12px; font-size: 14px; }
   .bal-after b { font-size: 16px; }
   .bal-after.ok { background: var(--paid-soft); }
@@ -567,6 +568,8 @@
       </details>
       <div class="bal-row hidden" id="flowRefRow"><span id="flowRefLabel"></span><b id="flowRef"></b></div>
       <div class="bal-row hidden" id="flowBackRow"><span id="flowBackLabel"></span><b id="flowBack"></b></div>
+      <div class="bal-row hidden" id="flowDebtRow"><span id="flowDebtLabel"></span><b id="flowDebt"></b></div>
+      <div class="bal-row hidden" id="flowWaitRow"><span id="flowWaitLabel"></span><b id="flowWait"></b></div>
       <div class="bal-row total"><span id="flowLeftLabel">Залишок коштів</span><b id="flowLeft"></b></div>
     </div>
   </section>
@@ -1020,8 +1023,25 @@
       $('flowBack').textContent = '− ' + money(back.amount);
     }
     $('flowBackRow').classList.toggle('hidden', !back.amount);
-    $('flowLeftLabel').textContent = back.amount ? 'Залишок коштів (після повернень)' : 'Залишок коштів';
-    $('flowLeft').textContent = money(t.collected - spent - refunded - back.amount);
+    // Борг за вже встановлене обладнання (оплачено частково) — теж віднімаємо
+    var debt = 0, debtWho = [];
+    projs.forEach(function (pr) { if (pr.paid > 0 && pr.cost > pr.paid) { debt += pr.cost - pr.paid; debtWho.push(pr.cfg.title); } });
+    if (debt) {
+      $('flowDebtLabel').textContent = 'Борг інсталятору (' + debtWho.join(', ') + ')';
+      $('flowDebt').textContent = '− ' + money(debt);
+    }
+    $('flowDebtRow').classList.toggle('hidden', !debt);
+    // Частки тих, хто ще не відповів, — не наші, доки не визначаться
+    var wait = surveyWaiting();
+    if (wait.amount) {
+      $('flowWaitLabel').textContent = 'Частки тих, хто ще не відповів' + (wait.count ? ' (' + apts(wait.count) + ')' : '');
+      $('flowWait').textContent = '− ' + money(wait.amount);
+    }
+    $('flowWaitRow').classList.toggle('hidden', !wait.amount);
+    var left = t.collected - spent - refunded - back.amount - debt - wait.amount;
+    $('flowLeftLabel').textContent = left < 0 ? 'Бракує коштів' : (back.amount || debt || wait.amount ? 'Вільний залишок коштів' : 'Залишок коштів');
+    $('flowLeft').textContent = (left < 0 ? '− ' : '') + money(Math.abs(left));
+    $('flowLeft').classList.toggle('neg', left < 0);
     card.classList.remove('hidden');
   }
 
@@ -1426,7 +1446,7 @@
     $('fundBar').style.width = Math.min(have / goal * 100, 100) + '%';
     $('fundBarPlan').style.width = Math.min(prom, need) / goal * 100 + '%';
     $('fundNeed').textContent = need ? money(need) : '✓ зібрано';
-    $('fundNeedCap').textContent = need ? (pr.paid ? 'доплатити інсталятору' : 'бракує') : (have > goal ? 'понад ціль ' + money(have - goal) + ' — у резерв' : 'всю суму');
+    $('fundNeedCap').textContent = need ? 'бракує' : (have > goal ? 'понад ціль ' + money(have - goal) + ' — у резерв' : 'всю суму');
     $('fundProm').textContent = money(prom);
 
     var parts = [], since = gross - (cfg.decidedAmount || 0);
