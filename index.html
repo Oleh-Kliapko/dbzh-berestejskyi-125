@@ -182,6 +182,25 @@
   .flow-det[open] .flow-hint { display: none; }
   .flow-inner { background: var(--card); border-radius: 12px; padding: 12px; margin: 2px -6px 10px; }
   .flow-inner .ent-legend { margin-bottom: 0; }
+  .flow-inner { background: transparent; padding: 0; margin: 4px 0 12px; }
+  .exp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
+  .exp-proj { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .exp-proj-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .exp-proj-head h3 { font-size: 15px; margin: 0; }
+  .exp-proj-head b { white-space: nowrap; font-size: 16px; }
+  .exp-proj .exp-note { margin: 2px 0 0; }
+  .exp-status { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin-top: 8px; }
+  .exp-status.ok { background: var(--paid-soft); color: var(--paid); }
+  .exp-status.due { background: var(--plan-soft); color: var(--plan-text); }
+  .exp-list { margin: 8px 0 0; padding: 0; list-style: none; }
+  .exp-list li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .exp-list li:first-child { border-top: 0; }
+  .exp-list .nm { min-width: 0; }
+  .exp-list .dt { display: block; font-size: 12px; color: var(--muted); }
+  .exp-list .dt.due { color: var(--plan-text); }
+  .exp-list b { white-space: nowrap; font-weight: 600; }
+  .exp-list li.sum { border-top: 2px solid var(--line); font-weight: 700; }
+  .exp-proj .bar.stages { margin: 10px 0 4px; height: 10px; }
   .bar.split { gap: 2px; height: 16px; margin: 12px 0 4px; background: transparent; }
   .bar.split i { flex: none; min-width: 0; }
   .bar.split i:first-child { border-radius: 999px 0 0 999px; }
@@ -545,24 +564,10 @@
       <details class="flow-det" id="flowDet">
         <summary class="bal-row" title="Показати розшифровку"><span>Витрачено</span><b id="flowOut"></b></summary>
         <div class="flow-inner">
-          <div id="expMain">
-            <h3 class="exp-sub exp-first" id="expTitle"></h3>
-            <p class="exp-note" id="expNote"></p>
-            <div class="bar stages" id="expBar" aria-hidden="true"></div>
-            <div class="stage-labels" id="expLabels" aria-hidden="true"></div>
-            <table class="exp num">
-              <tbody id="expRows"></tbody>
-              <tfoot><tr><td>Разом</td><td class="r" id="expTotal"></td></tr></tfoot>
-            </table>
-            <div class="exp-other hidden" id="expOther">
-              <h3 class="exp-sub">Інші витрати</h3>
-              <table class="exp num"><tbody id="expOtherRows"></tbody></table>
-            </div>
-          </div>
-          <div id="expMore"></div>
-          <div class="legend ent-legend">
+          <div class="exp-grid" id="expGrid"></div>
+          <div class="legend ent-legend hidden" id="expLegend">
             <span style="--c: var(--paid)">Сплачено</span>
-            <span style="--c: repeating-linear-gradient(-45deg, var(--plan) 0 3px, var(--plan-soft) 3px 6px)">Заплановано</span>
+            <span style="--c: repeating-linear-gradient(-45deg, var(--plan) 0 3px, var(--plan-soft) 3px 6px)">Заплановано / борг</span>
           </div>
         </div>
       </details>
@@ -940,70 +945,53 @@
   }
 
   function renderExpenses(t, projs) {
-    var card = $('expCard');
-    // головний — перший проєкт з етапами, який ще не оплачено повністю
-    var main = projs.filter(function (pr) { return pr.items.length && pr.stagesPaid < pr.stagesCost; })[0] ||
-      projs.filter(function (pr) { return pr.items.length; })[0];
-    var rest = projs.filter(function (pr) { return pr !== main && (pr.items.length || pr.others.length); });
-    if (!main && !rest.length) { card.classList.add('hidden'); return; }
-
-    var bar = $('expBar'), labels = $('expLabels'), rows = $('expRows');
-    bar.textContent = ''; labels.textContent = ''; rows.textContent = '';
-    if (main) {
-      var items = main.items, cost = main.stagesCost, paid = main.stagesPaid;
-      var pct = function (n) { return Math.round(n / cost * 100) + '%'; };
-      $('expTitle').textContent = (main.cfg.icon ? main.cfg.icon + ' ' : '') + main.cfg.title;
-      $('expNote').textContent = (main.cfg.vendor ? 'Виконавець ' + main.cfg.vendor + ': ' : '') + money(cost) +
-        ', оплата в ' + items.length + ' ' + plural(items.length, 'етап', 'етапи', 'етапів') +
-        (paid ? '. Сплачено ' + money(paid) + ' (' + pct(paid) + ').' : '. Оплат ще не було — графік нижче.');
-      var segs = [];
-      items.forEach(function (x) {
-        x.segs = 0;
-        if (x.paid) { segs.push(['p', x.paid]); x.segs++; }
-        if (x.due) { segs.push(['todo', x.due]); x.segs++; }
+    var card = $('expCard'), grid = $('expGrid');
+    var list = projs.filter(function (pr) { return pr.paid > 0 || pr.items.some(function (x) { return x.paid > 0; }); });
+    if (!list.length) { card.classList.add('hidden'); return; }
+    grid.textContent = '';
+    var anyBar = false;
+    list.forEach(function (pr) {
+      var box = el('div', 'exp-proj');
+      var head = el('div', 'exp-proj-head');
+      head.appendChild(el('h3', null, (pr.cfg.icon ? pr.cfg.icon + ' ' : '') + pr.cfg.title));
+      head.appendChild(el('b', 'num', money(pr.paid)));
+      box.appendChild(head);
+      if (pr.cfg.vendor) box.appendChild(el('p', 'exp-note', 'Виконавець ' + pr.cfg.vendor));
+      var debt = pr.cost > pr.paid ? pr.cost - pr.paid : 0;
+      box.appendChild(el('span', 'exp-status ' + (debt ? 'due' : 'ok'), debt
+        ? 'Оплачено частково · ' + Math.floor(pr.paid / pr.cost * 100) + '%'
+        : '✓ Оплачено повністю'));
+      // Смужка етапів — лише поки є що доплатити
+      if (debt && pr.items.length) {
+        anyBar = true;
+        var bar = el('div', 'bar stages'), segs = [];
+        pr.items.forEach(function (x) { if (x.paid) segs.push(['p', x.paid]); if (x.due) segs.push(['todo', x.due]); });
+        var room = '(100% - ' + ((segs.length - 1) * 2) + 'px)';
+        segs.forEach(function (sg) { var seg = el('i', sg[0]); seg.style.width = 'calc(' + room + ' * ' + (sg[1] / pr.stagesCost) + ')'; bar.appendChild(seg); });
+        box.appendChild(bar);
+      }
+      var ul = el('ul', 'exp-list num');
+      var row = function (name, sub, amount, due) {
+        var li = el('li'), nm = el('span', 'nm', name);
+        if (sub) nm.appendChild(el('span', 'dt' + (due ? ' due' : ''), sub));
+        li.appendChild(nm); li.appendChild(el('b', null, amount)); ul.appendChild(li);
+      };
+      pr.items.forEach(function (x, i) {
+        var done = x.paid > 0 && !x.due;
+        var sub = done ? '✓ ' + (x.date || 'сплачено') : x.paid > 0 ? 'частково ' + (x.date || '') + ' · ще ' + money(x.due) : 'заплановано' + (x.date ? ' на ' + x.date : '');
+        row((i + 1) + '. ' + x.name, sub, money(x.paid > 0 ? x.paid : x.planned), !done);
       });
-      var room = '(100% - ' + ((segs.length - 1) * 2) + 'px)';
-      segs.forEach(function (sg) {
-        var seg = el('i', sg[0]);
-        seg.style.width = 'calc(' + room + ' * ' + (sg[1] / cost) + ')';
-        bar.appendChild(seg);
+      pr.others.forEach(function (x) {
+        var part = /частково/i.test(x.name);
+        var nm = String(x.name).replace(/\s*\([^)]*частково[^)]*\)\s*$/i, '');
+        row(nm, x.paid > 0 ? (part ? 'частково, ' : '✓ ') + (x.date || 'сплачено') : 'заплановано' + (x.date ? ' на ' + x.date : ''), x.paid > 0 ? money(x.paid) : '—', part || !(x.paid > 0));
       });
-      items.forEach(function (x, i) {
-        var lab = el('span', null, (x.paid + x.due) / cost < 0.06 ? '' : (i + 1) + '. ' + x.name.split(' ')[0]);
-        lab.style.width = 'calc(' + room + ' * ' + ((x.paid + x.due) / cost) + ' + ' + ((x.segs - 1) * 2) + 'px)';
-        labels.appendChild(lab);
-        var done = x.paid > 0 && !x.due, part = x.paid > 0 && x.due > 0;
-        var tr = el('tr'), td = el('td');
-        td.appendChild(el('div', 'n', (i + 1) + '. ' + x.name));
-        var meta = x.planned ? pct(Math.max(x.planned, x.paid)) + ' вартості' : '';
-        if (part) meta += (meta ? ' · ' : '') + 'ще ' + money(x.due);
-        else if (!done && x.note) meta += (meta ? ' · ' : '') + x.note;
-        if (meta) td.appendChild(el('div', 'meta', meta));
-        td.appendChild(el('span', 'pill ' + (done ? 'paid' : 'planned'), done ? '✓ сплачено' + (x.date ? ' ' + x.date : '')
-          : part ? 'сплачено частково' + (x.date ? ' ' + x.date : '') : 'заплановано' + (x.date ? ' на ' + x.date : '')));
-        tr.appendChild(td);
-        tr.appendChild(el('td', 'r', money(x.paid > 0 ? x.paid : x.planned)));
-        rows.appendChild(tr);
-      });
-      $('expTotal').textContent = money(cost);
-      otherRows(main.others, $('expOtherRows'));
-      $('expOther').classList.toggle('hidden', !main.others.length);
-    }
-    $('expMain').classList.toggle('hidden', !main);
-
-    // Інші проєкти (напр. ДБЖ води): поки без етапів — просто рядки з таблиці витрат
-    var more = $('expMore');
-    more.textContent = '';
-    rest.forEach(function (pr) {
-      var wrap = el('div', 'exp-other');
-      wrap.appendChild(el('h3', 'exp-sub', (pr.cfg.icon ? pr.cfg.icon + ' ' : '') + pr.cfg.title));
-      var tbl = el('table', 'exp num'), tb = el('tbody');
-      tbl.appendChild(tb);
-      otherRows(pr.items.filter(function (x) { return x.paid; }).map(function (x) { return { name: x.name, paid: x.paid, date: x.date }; }).concat(pr.others), tb);
-      if (pr.paid && pr.paid >= pr.cost) wrap.appendChild(el('p', 'exp-done', '✓ Оплачено повністю: ' + money(pr.paid)));
-      wrap.appendChild(tbl);
-      more.appendChild(wrap);
+      var li = el('li', 'sum'); li.appendChild(el('span', null, 'Разом сплачено')); li.appendChild(el('b', null, money(pr.paid))); ul.appendChild(li);
+      if (debt && !pr.items.length) row('Ще доплатити інсталятору', 'після дозбору обіцяних внесків', money(debt), true);
+      box.appendChild(ul);
+      grid.appendChild(box);
     });
+    $('expLegend').classList.toggle('hidden', !anyBar);
 
     var spent = 0;
     projs.forEach(function (pr) { spent += pr.paid; });
