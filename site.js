@@ -196,6 +196,7 @@ window.SITE_CONTENT = {
 			title: "ДБЖ насосів опалення та гарячої води",
 			live: true, // сюди підставляються живі дані з Deye Cloud
 			capacityKwh: 64,
+			chargeKw: 15.3, // потужність заряду батарей від мережі (із застосунку Deye)
 			minSoc: 10,
 			state: "ok",
 			stateText: "Працює з 14.12.2026",

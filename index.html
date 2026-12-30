@@ -1719,25 +1719,9 @@
         cell('Вистачить ще', '≈\u00a0' + durText(mins), 'вимкнеться ~ ' + whenText(mins));
       }
     }
-    // Хмара Deye інколи віддає нульову потужність заряду, хоча батареї заряджаються.
-    // Тоді оцінюємо потужність за тим, як росте заряд (% за годину) за останні ~10–40 хв зі світлом.
-    var chgEst = false;
-    if (!stale && gridOn && chg <= 100 && soc < 99 && ls.capacityKwh && hist && hist.series && upd) {
-      var nowT = upd.getTime() / 1000, base = null;
-      for (var hi = hist.series.length - 1; hi >= 0; hi--) {
-        var hp = hist.series[hi];
-        if (hp[2] || nowT - hp[0] > 40 * 60) break;   // далі — без світла або задавно
-        if (nowT - hp[0] >= 10 * 60) base = hp;
-      }
-      if (base && soc > base[1]) {
-        var rate = (soc - base[1]) / ((nowT - base[0]) / 3600);   // % за годину
-        chg = rate / 100 * ls.capacityKwh * 1000; chgEst = true;
-        cell('Заряджаються', '≈\u00a0' + kw(chg), 'за зміною заряду');
-      }
-    }
-    // Скільки до повного заряду (коли є світло і батареї заряджаються)
-    if (!stale && gridOn && chg > 100 && soc < 99 && ls.capacityKwh) {
-      var toFull = (100 - soc) / 100 * ls.capacityKwh / (chg / 1000);
+    // Скільки до повного заряду (коли є світло): потужність заряду — стала, з налаштувань інвертора (site.js → chargeKw)
+    if (!stale && gridOn && soc < 99 && ls.capacityKwh && ls.chargeKw) {
+      var toFull = (100 - soc) / 100 * ls.capacityKwh / ls.chargeKw;
       var fm = Math.max(10, Math.round(toFull * 6) * 10);
       cell('До повного заряду', '≈\u00a0' + durText(fm), 'зарядиться ~ ' + whenText(fm));
     }
