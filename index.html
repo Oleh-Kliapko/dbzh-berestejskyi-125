@@ -280,6 +280,13 @@
   .acc-hint { font-size: 14px; color: var(--muted); font-weight: 400; margin-left: auto; }
   .acc[open] .acc-hint { display: none; }
   .acc > .list { margin-top: 14px; }
+  .group > summary.group-sum { margin-bottom: 14px; }
+  .group[open] > summary.group-sum { margin-bottom: 14px; border-color: var(--paid); }
+  .grp-title { min-width: 0; }
+  .grp-title h2 { margin: 0; }
+  .grp-resume { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+  .grp-resume b { color: var(--text); font-weight: 600; white-space: nowrap; }
+  .group > summary .acc-hint { display: none; }
   #entAcc[open] > summary, #aptAcc[open] > summary { margin-bottom: 10px; }
   .about dl { margin: 0; }
   .about dt { font-weight: 600; margin-top: 10px; }
@@ -492,8 +499,14 @@
 <div class="wrap">
   <header>
     <p class="addr" id="addr">пр. Берестейський, 125</p>
-    <h1>Збір на ДБЖ для насосів будинку</h1>
+    <h1>Збори будинку</h1>
   </header>
+
+  <details class="acc group" id="dbzhAcc">
+    <summary class="card group-sum">
+      <div class="grp-title"><h2>Збори на джерела резервного живлення (ДБЖ)</h2><p class="grp-resume num" id="dbzhResume"></p></div>
+      <span class="acc-hint">показати</span>
+    </summary>
 
   <section class="card about" id="about">
     <h2>Про збір</h2>
@@ -588,6 +601,13 @@
       <div class="bal-row hidden" id="flowWaitRow"><span id="flowWaitLabel"></span><b id="flowWait"></b></div>
       <div class="bal-row total"><span id="flowLeftLabel">Залишок коштів</span><b id="flowLeft"></b></div>
     </div>
+  </section>
+
+  </details>
+
+  <section class="card" id="otherCard">
+    <h2>Інші збори</h2>
+    <p class="exp-note">Тут з'являтимуться нові збори на потреби будинку — з метою, сумою, реєстром внесків і рухом коштів, так само як збір на ДБЖ. Про старт кожного збору повідомимо в чаті будинку.</p>
   </section>
 
   <section class="card" id="contacts">
@@ -962,6 +982,13 @@
     $('flowLeftLabel').textContent = left < 0 ? 'Бракує коштів' : 'Резерв будинку (вільний залишок)';
     $('flowLeft').textContent = (left < 0 ? '− ' : '') + money(Math.abs(left));
     $('flowLeft').classList.toggle('neg', left < 0);
+    var rs = $('dbzhResume');
+    if (rs) {
+      rs.textContent = '';
+      rs.appendChild(document.createTextNode('Зібрано ')); rs.appendChild(el('b', null, money(t.collected)));
+      rs.appendChild(document.createTextNode(left < 0 ? ' · бракує ' : ' · резерв '));
+      rs.appendChild(el('b', null, money(Math.abs(left))));
+    }
     card.classList.remove('hidden');
   }
 
@@ -2038,7 +2065,10 @@
     $('topTitle').textContent = page.title;
     document.title = page.id === pages[0].id ? 'Берестейський, 125 — сайт будинку' : page.title + ' — Берестейський, 125';
     setMenu(false);
-    if (target) setTimeout(function () { target.scrollIntoView({ block: 'start' }); }, 0);
+    if (target) {
+      for (var d = target.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+      setTimeout(function () { target.scrollIntoView({ block: 'start' }); }, 0);
+    }
     else if (h === page.id) window.scrollTo(0, 0);
     liveForPage(page.id);
   }
