@@ -381,6 +381,20 @@
   .facts dd { margin: 0; font-weight: 600; text-align: right; flex: 1 1 55%; min-width: 0; overflow-wrap: anywhere; }
   .st-note a { color: var(--paid); }
   .st-note { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+  .st-tabs { display: flex; gap: 6px; padding: 4px; margin: 0 0 14px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; }
+  .st-tab { flex: 1; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; padding: 9px 12px; border-radius: 999px; cursor: pointer; }
+  .st-tab.on { background: var(--bg); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
+  .st-tab:focus-visible { outline: 2px solid var(--paid); outline-offset: 2px; }
+  .st-offline { margin: 6px 0 0 20px; font-size: 13px; }
+  .st-docs { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+  .st-vendor { margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+  .st-vendor b { color: var(--text); font-weight: 600; }
+  .st-docs-h { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  .st-doclist { list-style: none; margin: 0; padding: 0; }
+  .st-doclist li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .st-doclist li:first-child { border-top: 0; }
+  .st-doclist a { color: var(--paid); text-underline-offset: 3px; }
+  .st-pdf { font-size: 11px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; flex: none; }
   .item-list { list-style: none; margin: 0; padding: 0; }
   .item-list li { padding: 10px 0; border-top: 1px solid var(--line); }
   .item-list li:first-child { border-top: 0; }
@@ -1837,12 +1851,24 @@
   function renderStations() {
     var box = $('stationsBox'); if (!box) return;
     box.textContent = '';
-    (SC.stations || []).forEach(function (s) {
-      var c = el('section', 'card');
+    var list = SC.stations || [];
+    var cards = [];
+    // Перемикач між станціями (якщо їх більше однієї)
+    var tabs = null;
+    if (list.length > 1) { tabs = el('div', 'st-tabs'); tabs.setAttribute('role', 'tablist'); box.appendChild(tabs); }
+    list.forEach(function (s, i) {
+      var c = el('section', 'card st-card'); c.dataset.st = s.id || String(i);
       var h = el('div', 'st-head');
       h.appendChild(el('h2', null, (s.icon ? s.icon + ' ' : '') + s.title));
       if (s.stateText) h.appendChild(el('span', 'badge ' + (s.state === 'ok' ? 'ok' : 'plan'), s.stateText));
       c.appendChild(h);
+      // Живі дані (або заглушка, поки станція без інтернету)
+      if (s.live && DEYE_URL) { var lv = el('div', 'live'); lv.id = 'liveBox'; lv.appendChild(el('div', 'live-off', 'Завантажуємо живі дані…')); c.appendChild(lv); }
+      else if (s.offline) {
+        var off = el('div', 'live lv-stale'), top = el('div', 'live-top');
+        top.appendChild(el('span', 'live-dot')); top.appendChild(el('span', 'live-state', 'Живих даних поки немає'));
+        off.appendChild(top); off.appendChild(el('p', 'live-off st-offline', s.offline)); c.appendChild(off);
+      }
       if (s.place) c.appendChild(el('div', 'meta', 'Розміщення: ' + s.place));
       if (s.equipment && s.equipment.length) {
         var ul = el('ul', 'st-eq');
@@ -1858,17 +1884,42 @@
           else dd = el('dd', null, v);
           d.appendChild(dd); dl.appendChild(d);
         });
-        if (s.fund) [['Накопичено', 'fundFactHave'], ['Бракує', 'fundFactNeed']].forEach(function (f) {
-          var d = el('div'), dd = el('dd', null, '…'); dd.id = f[1];
-          d.appendChild(el('dt', null, f[0])); d.appendChild(dd); dl.appendChild(d);
-        });
         c.appendChild(dl);
       }
-      if (s.live && DEYE_URL) { var lv = el('div', 'live'); lv.id = 'liveBox'; lv.appendChild(el('div', 'live-off', 'Завантажуємо живі дані…')); c.insertBefore(lv, c.children[1] || null); }
-      else if (s.note) c.appendChild(el('p', 'st-note', s.note));
-      if (s.link) { var p = el('p', 'st-note'); var a = el('a', null, s.link.text); a.href = s.link.href; p.appendChild(a); c.appendChild(p); }
-      box.appendChild(c);
+      if (s.note) c.appendChild(el('p', 'st-note', s.note));
+      // Виконавець і документи — внизу картки
+      if (s.vendor || (s.docs && s.docs.length)) {
+        var dc = el('div', 'st-docs');
+        if (s.vendor) { var vp = el('p', 'st-vendor'); vp.appendChild(document.createTextNode('Встановлено: ')); vp.appendChild(el('b', null, s.vendor)); dc.appendChild(vp); }
+        if (s.docs && s.docs.length) {
+          dc.appendChild(el('div', 'st-docs-h', 'Документи'));
+          var dul = el('ul', 'st-doclist');
+          s.docs.forEach(function (d) {
+            var li = el('li'), a = el('a', null, d.text); a.href = d.href; a.target = '_blank'; a.rel = 'noopener';
+            li.appendChild(a); li.appendChild(el('span', 'st-pdf', 'PDF')); dul.appendChild(li);
+          });
+          dc.appendChild(dul);
+        }
+        c.appendChild(dc);
+      }
+      if (s.link) { var p = el('p', 'st-note'); var a2 = el('a', null, s.link.text); a2.href = s.link.href; p.appendChild(a2); c.appendChild(p); }
+      box.appendChild(c); cards.push(c);
+      if (tabs) {
+        var b = el('button', 'st-tab', s.tab || s.title); b.type = 'button'; b.setAttribute('role', 'tab'); b.dataset.st = c.dataset.st;
+        b.addEventListener('click', function () { pickStation(b.dataset.st); });
+        tabs.appendChild(b);
+      }
     });
+    function pickStation(id) {
+      if (!cards.some(function (c) { return c.dataset.st === id; })) id = cards[0] && cards[0].dataset.st;
+      cards.forEach(function (c) { c.hidden = tabs ? c.dataset.st !== id : false; });
+      if (tabs) Array.prototype.forEach.call(tabs.children, function (b) {
+        var on = b.dataset.st === id; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      try { localStorage.setItem('stTab', id); } catch (e) {}
+    }
+    var saved = null; try { saved = localStorage.getItem('stTab'); } catch (e) {}
+    pickStation(saved || (cards[0] && cards[0].dataset.st));
   }
   function renderGroups(boxId, groups, rowFn) {
     var box = $(boxId); if (!box) return;
