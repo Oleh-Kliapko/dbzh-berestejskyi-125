@@ -1550,8 +1550,9 @@
     var l2 = el('div');
     l2.appendChild(el('b', null, 'Остаточне рішення: '));
     var dl = (window.SITE_CONFIG && window.SITE_CONFIG.surveyDeadline) || '15.01.2027';
-    var fin = a.final === 'Повернено' ? 'кошти повернено' + share
-      : a.final === 'Повернути' ? 'повернути кошти' + share + ' (ще не повернено)'
+    var back = a.back != null ? ', ' + money(a.back) : share;
+    var fin = a.final === 'Повернено' ? 'кошти повернено' + back
+      : a.final === 'Повернути' ? 'повернути кошти' + back + ' (ще не повернено)'
       : a.final ? ap(a.final)
       : 'чекаємо відповідь до ' + dl + ' (без відповіді частка лишається на ДБЖ для води)';
     l2.appendChild(document.createTextNode(fin));

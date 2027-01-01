@@ -140,7 +140,7 @@ function buildData_() {
     if (!apt) continue;
     const amount = num_(raw[i][col.amount]);
     const plan = col.plan >= 0 ? num_(raw[i][col.plan]) : null;
-    let svFirst = '', svFinal = '', svShare = 0;
+    let svFirst = '', svFinal = '', svShare = 0, svBack = null;
     if (amount !== null && amount > 0 && col.first >= 0) {
       const share = (col.ballot >= 0 ? num_(raw[i][col.ballot]) : null) || (col.share >= 0 ? num_(raw[i][col.share]) : null) || 0;
       const fin = col.choice >= 0 && col.choice !== col.first ? text[i][col.choice] : '';
@@ -157,7 +157,13 @@ function buildData_() {
       svFinal = !f2 || f2 === 'немає відповіді' ? '' : f2 === 'повернути' ? 'Повернути'
         : f2 === norm_(BALLOT_REFUND) ? BALLOT_REFUND
         : (BALLOT_OPTIONS.filter(o => norm_(o) === f2)[0] || String(fin).trim());
-      svShare = (svFinal === 'Повернути' || svFinal === BALLOT_REFUND) && back !== null ? back : share;
+      // Картка квартири: повернення показуємо як ⅓ внеску (стовпець «Макс. ⅓ внеску»).
+      // Хто повернув кошти ще в першому опитуванні — фактично виплачену тоді суму («Сума за анкетою»).
+      // Загальна сума повернень у «Русі коштів» і далі рахується зі «Суми повернення».
+      const third = col.share >= 0 ? num_(raw[i][col.share]) : null;
+      const isRefund = svFinal === 'Повернути' || svFinal === BALLOT_REFUND;
+      svShare = share;
+      svBack = isRefund ? (f1 === norm_(BALLOT_REFUND) || third === null ? share : third) : null;
     }
     const note = col.note >= 0 ? raw[i][col.note] : '';
     const noteText = col.note >= 0 ? text[i][col.note] : '';
@@ -202,7 +208,7 @@ function buildData_() {
         method: paymentMethod_(note),
       };
       if (myChoice) { item.choice = myChoice; item.ballot = mySum; }
-      if (col.first >= 0) { item.first = svFirst; item.final = svFinal; item.share = svShare; }
+      if (col.first >= 0) { item.first = svFirst; item.final = svFinal; item.share = svShare; if (svBack !== null) item.back = svBack; }
       // Частково оплатили і ще доплатять: сума з «Планових оплат» іде в прогноз,
       // але квартира рахується один раз — серед тих, хто вніс
       if (plan !== null) {
