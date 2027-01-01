@@ -1525,7 +1525,7 @@
     if (!box || box.dataset.done) return;
     var dl = el('dl');
     items.forEach(function (it) {
-      dl.appendChild(el('dt', null, it.t));
+      if (it.t) dl.appendChild(el('dt', null, it.t));
       var dd = el('dd');
       [].concat(it.d).forEach(function (x, i, arr) {
         if (arr.length > 1) { var ul = dd.querySelector('ul') || dd.appendChild(el('ul')); ul.appendChild(el('li', null, x)); }
