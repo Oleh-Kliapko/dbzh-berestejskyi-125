@@ -280,8 +280,14 @@
   .acc-hint { font-size: 14px; color: var(--muted); font-weight: 400; margin-left: auto; }
   .acc[open] .acc-hint { display: none; }
   .acc > .list { margin-top: 14px; }
-  #splitAcc[open] > summary, #heatAcc[open] > summary, #waterAcc[open] > summary { margin-bottom: 10px; }
-  #waterCard { scroll-margin-top: 68px; }
+  #entAcc[open] > summary, #aptAcc[open] > summary { margin-bottom: 10px; }
+  .about dl { margin: 0; }
+  .about dt { font-weight: 600; margin-top: 10px; }
+  .about dt:first-child { margin-top: 0; }
+  .about dd { margin: 2px 0 0; font-size: 15px; line-height: 1.45; }
+  .about dd ul { margin: 4px 0 0; padding-left: 18px; }
+  .about dd li { margin: 2px 0; }
+  #expCard, #about { scroll-margin-top: 68px; }
   .fund-line { margin: 12px 0 0; font-size: 14px; }
   .fund-why { margin-top: 12px; font-size: 14px; color: var(--muted); }
   .fund-why summary { cursor: pointer; padding: 6px 0; }
@@ -489,6 +495,11 @@
     <h1>Збір на ДБЖ для насосів будинку</h1>
   </header>
 
+  <section class="card about" id="about">
+    <h2>Про збір</h2>
+    <div id="aboutBox"></div>
+  </section>
+
   <section class="card asof" aria-live="polite">
     <div class="asof-row">
       <div>
@@ -513,39 +524,6 @@
     <div class="bar-caption num" id="barCaption"></div>
   </section>
 
-  <section class="card hidden" id="heatCard">
-    <details class="acc" id="heatAcc">
-      <summary><h2 id="heatTitle"></h2><span class="acc-hint">показати</span></summary>
-      <div class="meta">Сплачено</div>
-      <div class="big num" id="heatPaid"></div>
-      <div class="sub num" id="heatOf"></div>
-      <div class="bar" aria-hidden="true"><i class="p" id="heatBar"></i></div>
-      <div class="stats">
-        <div class="stat"><b class="num" id="heatState"></b><span id="heatStateCap"></span></div>
-        <div class="stat"><b class="num" id="heatExtra"></b><span id="heatExtraCap"></span></div>
-      </div>
-      <p class="fund-line num" id="heatLine"></p>
-      <div id="heatChart"></div>
-    </details>
-  </section>
-
-  <section class="card hidden" id="waterCard">
-    <details class="acc" id="waterAcc" open>
-    <summary><h2 id="fundTitle"></h2><span class="acc-hint">показати</span></summary>
-    <div class="meta">Накопичено</div>
-    <div class="big num" id="fundHave"></div>
-    <div class="sub num" id="fundOf"></div>
-    <div class="bar" aria-hidden="true"><i class="p" id="fundBar"></i><i class="f" id="fundBarPlan"></i></div>
-    <div class="stats">
-      <div class="stat"><b class="num" id="fundNeed"></b><span id="fundNeedCap"></span></div>
-      <div class="stat"><b class="num" id="fundProm"></b><span>обіцяно ще</span></div>
-    </div>
-    <p class="fund-line num" id="fundLine"></p>
-    <div id="fundChart"></div>
-    <details class="fund-why"><summary>Чому саме на воду</summary><p id="decisionText"></p></details>
-    </details>
-  </section>
-
   <section class="card hidden" id="goalsCard">
     <h2>Цілі збору</h2>
     <p class="exp-note">Внески спершу покривають першу ціль, решта йде на наступну.</p>
@@ -555,6 +533,39 @@
       <span style="--c: var(--paid)">Зібрано</span>
       <span style="--c: var(--plan)">Обіцяно</span>
     </div>
+  </section>
+
+
+
+  <section class="card hidden" id="entrancesCard">
+    <details class="acc" id="entAcc">
+    <summary><h2>По під'їздах</h2><span class="acc-hint">показати</span></summary>
+    <p class="ent-note">Відсоток — частка квартир, які внесли або обіцяли внести.</p>
+    <div id="entrances"></div>
+    <div class="legend ent-legend">
+      <span style="--c: var(--paid)">Внесли</span>
+      <span style="--c: var(--plan)">Обіцяли</span>
+      <span class="lg-refused">Відмовились</span>
+      <span style="--c: var(--none)">Немає в реєстрі</span>
+    </div>
+    </details>
+  </section>
+
+  <section class="card" id="aptCard">
+    <details class="acc" id="aptAcc">
+    <summary><h2>Знайдіть свою квартиру</h2><span class="acc-hint">показати</span></summary>
+    <form class="search" id="searchForm" autocomplete="off">
+      <input id="q" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="Номер квартири" aria-label="Номер квартири">
+    </form>
+    <div class="result" id="result" aria-live="polite"></div>
+    <div class="legend">
+      <span style="--c: var(--paid)">Внесли</span>
+      <span style="--c: var(--plan)">Обіцяли внести</span>
+      <span style="--c: var(--none)">Немає в реєстрі</span>
+      <span class="lg-refused">Відмовились</span>
+    </div>
+    <div class="grid" id="grid" role="list"></div>
+    </details>
   </section>
 
   <section class="card hidden" id="expCard">
@@ -577,79 +588,6 @@
       <div class="bal-row hidden" id="flowWaitRow"><span id="flowWaitLabel"></span><b id="flowWait"></b></div>
       <div class="bal-row total"><span id="flowLeftLabel">Залишок коштів</span><b id="flowLeft"></b></div>
     </div>
-  </section>
-
-
-  <section class="card hidden" id="entrancesCard">
-    <h2>По під'їздах</h2>
-    <p class="ent-note">Відсоток — частка квартир, які внесли або обіцяли внести.</p>
-    <div id="entrances"></div>
-    <div class="legend ent-legend">
-      <span style="--c: var(--paid)">Внесли</span>
-      <span style="--c: var(--plan)">Обіцяли</span>
-      <span class="lg-refused">Відмовились</span>
-      <span style="--c: var(--none)">Немає в реєстрі</span>
-    </div>
-  </section>
-
-  <section class="card">
-    <h2>Знайдіть свою квартиру</h2>
-    <form class="search" id="searchForm" autocomplete="off">
-      <input id="q" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="Номер квартири" aria-label="Номер квартири">
-    </form>
-    <div class="result" id="result" aria-live="polite"></div>
-    <div class="legend">
-      <span style="--c: var(--paid)">Внесли</span>
-      <span style="--c: var(--plan)">Обіцяли внести</span>
-      <span style="--c: var(--none)">Немає в реєстрі</span>
-      <span class="lg-refused">Відмовились</span>
-    </div>
-    <div class="grid" id="grid" role="list"></div>
-  </section>
-
-  <section class="card hidden" id="splitCard">
-    <details class="acc" id="splitAcc">
-      <summary><h2 id="splitTitle">Результати анкетування</h2><span class="acc-hint">показати</span></summary>
-      <p class="exp-note" id="splitNote"></p>
-      <div class="pie-wrap hidden" id="splitPie">
-        <svg viewBox="0 0 120 120" class="pie" role="img" id="pieSvg"></svg>
-        <div class="pie-legend" id="pieLegend"></div>
-      </div>
-      <div class="survey hidden" id="survey">
-        <h3 class="exp-sub">До зборів — анкети</h3>
-        <div class="pie-wrap">
-          <svg viewBox="0 0 120 120" class="pie" role="img" id="pieFirst"></svg>
-          <div class="pie-legend" id="legFirst"></div>
-        </div>
-        <h3 class="exp-sub">Після зборів — повторне опитування</h3>
-        <div class="pie-wrap">
-          <svg viewBox="0 0 120 120" class="pie" role="img" id="pieFinal"></svg>
-          <div class="pie-legend" id="legFinal"></div>
-        </div>
-      </div>
-      <div id="splitSum">
-        <h3 class="exp-sub">За сумою</h3>
-        <div class="bar split" id="splitBar" aria-hidden="true"></div>
-        <table class="exp num split"><tbody id="splitRows"></tbody></table>
-        <div class="bal num" id="splitBal"></div>
-      </div>
-    </details>
-  </section>
-
-  <section class="card">
-    <details class="acc" id="paidAcc">
-      <summary><h2 id="paidTitle">Внесли</h2><span class="acc-hint">показати</span></summary>
-      <ul class="list" id="paidList"></ul>
-    </details>
-  </section>
-
-  <section class="card">
-    <h2>Про збір</h2>
-    <dl>
-      <dt>Мета</dt><dd id="goal"></dd>
-      <dt>Відповідальні</dt><dd id="responsible"></dd>
-      <dt>Гарантія</dt><dd id="refund"></dd>
-    </dl>
   </section>
 
   <section class="card" id="contacts">
@@ -784,19 +722,13 @@
       Math.round(part / total * 100) + '%): внесли ' + t.paidCount + ', обіцяли ' + t.plannedCount + '.' +
       (refused ? ' Відмовились: ' + refused + '.' : '');
 
-    $('goal').textContent = info.goal || '';
-    $('responsible').textContent = info.responsible || '';
-    $('refund').textContent = info.refund || '';
+    renderAbout();
 
     var projs = projectData();
-    renderHeat(projs);
-    renderFund(t, projs);
     renderGoals(t, projs);
     renderExpenses(t, projs);
-    renderSplit(t, projs);
     renderEntrances();
     renderGrid();
-    renderList();
     if (selected) showApt(selected, false);
   }
 
@@ -1027,7 +959,7 @@
     }
     $('flowWaitRow').classList.toggle('hidden', !wait.amount);
     var left = t.collected - spent - refunded - back.amount - debt - wait.amount;
-    $('flowLeftLabel').textContent = left < 0 ? 'Бракує коштів' : (back.amount || debt || wait.amount ? 'Вільний залишок коштів' : 'Залишок коштів');
+    $('flowLeftLabel').textContent = left < 0 ? 'Бракує коштів' : 'Резерв будинку (вільний залишок)';
     $('flowLeft').textContent = (left < 0 ? '− ' : '') + money(Math.abs(left));
     $('flowLeft').classList.toggle('neg', left < 0);
     card.classList.remove('hidden');
@@ -1585,6 +1517,23 @@
     box.appendChild(l1);
     box.appendChild(l2);
     return box;
+  }
+
+  // «Про збір» — текст з config.js (about: [{t, d}], d — рядок або масив пунктів)
+  function renderAbout() {
+    var box = $('aboutBox'), items = (window.SITE_CONFIG && window.SITE_CONFIG.about) || [];
+    if (!box || box.dataset.done) return;
+    var dl = el('dl');
+    items.forEach(function (it) {
+      dl.appendChild(el('dt', null, it.t));
+      var dd = el('dd');
+      [].concat(it.d).forEach(function (x, i, arr) {
+        if (arr.length > 1) { var ul = dd.querySelector('ul') || dd.appendChild(el('ul')); ul.appendChild(el('li', null, x)); }
+        else dd.textContent = x;
+      });
+      dl.appendChild(dd);
+    });
+    box.appendChild(dl); box.dataset.done = '1';
   }
 
   function renderContacts() {
