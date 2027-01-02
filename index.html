@@ -1610,7 +1610,19 @@
   // ---------- Живі дані станції (Deye Cloud через DeyeProxy.gs) ----------
   var DEYE_URL = (window.SITE_CONFIG && window.SITE_CONFIG.deyeUrl) || '';
   var liveTimer = null;
-  function liveStation() { return ((window.SITE_CONTENT || {}).stations || []).filter(function (x) { return x.live; })[0] || {}; }
+  function liveStations() { return ((window.SITE_CONTENT || {}).stations || []).filter(function (x) { return x.live; }); }
+  // Короткий стан кожної станції — для плитки «Станції ДБЖ» на головній
+  var liveSummary = {};
+  function homeLive(s, text, cls, soc, gridOn) {
+    liveSummary[s.id] = { icon: s.icon || '', text: text, cls: cls, soc: soc, gridOn: gridOn };
+    var all = liveStations().map(function (x) { return liveSummary[x.id]; }).filter(Boolean);
+    if (all.length < 2) { homeDyn('stantsii', text, cls); return; }
+    var fresh = all.filter(function (x) { return x.soc != null; });
+    var grid = fresh.length ? (fresh.some(function (x) { return x.gridOn; }) ? 'Світло є' : 'Світла немає') : '';
+    var parts = all.map(function (x) { return x.icon + '\u00a0' + (x.soc != null ? x.soc + '%' : /не на зв/.test(x.text) ? 'не на зв’язку' : 'немає даних'); });
+    var bad = all.some(function (x) { return x.cls === 'lv-off' || x.soc == null; });
+    homeDyn('stantsii', (grid ? grid + ' · ' : '') + parts.join(' · '), bad ? 'lv-off' : 'lv-on');
+  }
   function kw(w) { return (Math.abs(w) / 1000).toLocaleString('uk-UA', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + ' кВт'; }
   function hhmm(d) { return d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }); }
   function durText(min) {
@@ -1626,13 +1638,14 @@
       end.toDateString() === tomorrow.toDateString() ? 'завтра' : p2(end.getDate()) + '.' + p2(end.getMonth() + 1);
     return day + ' о ' + p2(end.getHours()) + ':' + p2(end.getMinutes());
   }
-  function renderLive(res) {
-    var box = $('liveBox'); if (!box) return;
+  function renderLive(res, ls) {
+    var box = $('liveBox-' + ls.id); if (!box) return;
     box.textContent = '';
     box.className = 'live';
-    var d = res && res.ok && res.station;
+    // Відповідь має бути саме для цієї станції (стара версія проксі віддавала лише опалення)
+    var d = res && res.ok && (res.st || 'opalennia') === ls.id && res.station;
     if (!d || d.batterySOC == null) {
-      homeDyn('stantsii', 'Живі дані тимчасово недоступні');
+      homeLive(ls, 'Живі дані тимчасово недоступні', 'lv-off', null, false);
       box.appendChild(el('div', 'live-off', 'Живі дані тимчасово недоступні — хмара Deye не відповідає. Станція при цьому працює як звичайно.'));
       return;
     }
@@ -1663,7 +1676,7 @@
     else if (gridOn) { state = chg > 50 ? 'Світло є · батареї заряджаються' : 'Світло є · працює від мережі'; cls = 'lv-on'; }
     else { state = 'Світла немає · живлення від батарей'; cls = 'lv-off'; }
     box.classList.add(cls);
-    homeDyn('stantsii', stale ? 'Станція не на зв’язку з ' + hhmm(upd) : state.split(' · ')[0] + ' · заряд ' + soc + '%', stale ? 'lv-off' : cls);
+    homeLive(ls, stale ? 'Станція не на зв’язку з ' + hhmm(upd) : state.split(' · ')[0] + ' · заряд ' + soc + '%', stale ? 'lv-off' : cls, stale ? null : soc, gridOn);
 
     var top = el('div', 'live-top');
     top.appendChild(el('span', 'live-dot'));
@@ -1685,7 +1698,6 @@
     cell('Споживання насосів', kw(load));
     if (chg > 50) cell('Заряд батарей', kw(chg));
     else if (dis > 50) cell('Віддають батареї', kw(dis));
-    var ls = liveStation();
     if (!stale && !gridOn && load > 100 && ls.capacityKwh) {
       // Беремо потужність розряду батарей: вона вже містить власне споживання інвертора і втрати на перетворення.
       // Якщо її немає — споживання насосів + ~10 % на інвертор.
@@ -1822,9 +1834,13 @@
     return wrap;
   }
   function loadLive() {
-    if (!DEYE_URL || !$('liveBox')) return;
-    fetch(DEYE_URL, { cache: 'no-store' }).then(function (r) { return r.json(); })
-      .then(renderLive).catch(function () { renderLive(null); });
+    if (!DEYE_URL) return;
+    liveStations().forEach(function (s) {
+      if (!$('liveBox-' + s.id)) return;
+      fetch(DEYE_URL + (DEYE_URL.indexOf('?') < 0 ? '?' : '&') + 'st=' + encodeURIComponent(s.id), { cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (res) { renderLive(res, s); }).catch(function () { renderLive(null, s); });
+    });
   }
   function liveForPage(id) {
     clearInterval(liveTimer); liveTimer = null;
@@ -1850,7 +1866,7 @@
       if (s.stateText) h.appendChild(el('span', 'badge ' + (s.state === 'ok' ? 'ok' : 'plan'), s.stateText));
       c.appendChild(h);
       // Живі дані (або заглушка, поки станція без інтернету)
-      if (s.live && DEYE_URL) { var lv = el('div', 'live'); lv.id = 'liveBox'; lv.appendChild(el('div', 'live-off', 'Завантажуємо живі дані…')); c.appendChild(lv); }
+      if (s.live && DEYE_URL) { var lv = el('div', 'live'); lv.id = 'liveBox-' + s.id; lv.appendChild(el('div', 'live-off', 'Завантажуємо живі дані…')); c.appendChild(lv); }
       else if (s.offline) {
         var off = el('div', 'live lv-stale'), top = el('div', 'live-top');
         top.appendChild(el('span', 'live-dot')); top.appendChild(el('span', 'live-state', 'Живих даних поки немає'));

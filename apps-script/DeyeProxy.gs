@@ -8,7 +8,10 @@
  *   DEYE_APP_SECRET   — AppSecret
  *   DEYE_EMAIL        — email акаунта Deye Cloud
  *   DEYE_PASSWORD     — пароль акаунта Deye Cloud (скрипт сам перетворює його на SHA-256)
- *   DEYE_STATION_ID   — (необов'язково) ID станції; якщо порожньо — береться перша станція
+ *   DEYE_STATION_ID      — (необов'язково) ID станції опалення (ІТП); якщо порожньо — шукається сам
+ *   DEYE_STATION_ID_VODA — (необов'язково) ID станції води (насосна); якщо порожньо — шукається за назвою «Насосна»
+ *
+ * Сайт питає: …/exec?st=opalennia (або без параметра) — станція опалення; …/exec?st=voda — станція води.
  * TOKEN / TOKEN_EXP скрипт записує сам.
  */
 var BASE = 'https://eu1-developer.deyecloud.com/v1.0'; // дата-центр EMEA, APAC
@@ -66,13 +69,30 @@ function firstArray_(o) {
   return null;
 }
 
-function stationId_() {
-  var id = props_().getProperty('DEYE_STATION_ID');
+// Станції: ключ сайту → властивість скрипта з ID і як знайти станцію за назвою, якщо ID ще не записаний
+var STATIONS = {
+  opalennia: { prop: 'DEYE_STATION_ID', match: null },
+  voda: { prop: 'DEYE_STATION_ID_VODA', match: /насос|вод|pump|water/i },
+};
+var WATER_NAME = STATIONS.voda.match;
+function stKey_(k) { return STATIONS[k] ? k : 'opalennia'; }
+
+function stationId_(key) {
+  key = stKey_(key);
+  var cfg = STATIONS[key], p = props_();
+  var id = p.getProperty(cfg.prop);
   if (id) return Number(id);
   var list = firstArray_(api_('/station/list', { page: 1, size: 20 })) || [];
   if (!list.length) throw new Error('У акаунті не знайдено жодної станції');
-  props_().setProperty('DEYE_STATION_ID', String(list[0].id));
-  return Number(list[0].id);
+  var other = key === 'voda' ? p.getProperty(STATIONS.opalennia.prop) : p.getProperty(STATIONS.voda.prop);
+  var pick = list.filter(function (x) {
+    if (other && String(x.id) === String(other)) return false;
+    var isWater = WATER_NAME.test(String(x.name || ''));
+    return key === 'voda' ? isWater : !isWater;
+  })[0];
+  if (!pick) throw new Error(key === 'voda' ? 'Станцію води не знайдено в акаунті (у назві має бути «Насосна»)' : 'Станцію опалення не знайдено');
+  p.setProperty(cfg.prop, String(pick.id));
+  return Number(pick.id);
 }
 
 // Лише безпечні поля: числа, true/false і час оновлення. Ніяких ID, адрес, токенів.
@@ -102,21 +122,21 @@ function kyivMidnight_(d) {
 }
 
 // Пристрої станції: кешуємо на 6 год (склад не змінюється)
-function devices_() {
+function devices_(key) {
   var cache = CacheService.getScriptCache();
-  var hit = cache.get('devices');
+  var hit = cache.get('devices_' + key);
   if (hit) return JSON.parse(hit);
-  var st = api_('/station/device', { stationIds: [stationId_()], page: 1, size: 20 });
+  var st = api_('/station/device', { stationIds: [stationId_(key)], page: 1, size: 20 });
   var list = (st.deviceListItems || firstArray_(st) || []).map(function (d) {
     return { sn: String(d.deviceSn), type: String(d.deviceType || '') };
   });
-  cache.put('devices', JSON.stringify(list), 6 * 3600);
+  cache.put('devices_' + key, JSON.stringify(list), 6 * 3600);
   return list;
 }
 
 // Живі детальні дані: фази, температура батарей, аварійні коди, зв'язок
-function details_() {
-  var devs = devices_();
+function details_(key) {
+  var devs = devices_(key);
   var inv = devs.filter(function (d) { return INVERTER_TYPES.test(d.type); })[0];
   var batts = devs.filter(function (d) { return /BATTERY/i.test(d.type) && /^[0-9A-F]{10,}$/i.test(d.sn) && !/BM\d+$/i.test(d.sn); });
   var sns = [inv && inv.sn].concat(batts.map(function (b) { return b.sn; })).filter(Boolean).slice(0, 10);
@@ -149,11 +169,11 @@ function details_() {
 }
 
 // Історія за 24 год: заряд + чи було світло. Кеш 15 хв.
-function history_() {
+function history_(key) {
   var cache = CacheService.getScriptCache();
-  var hit = cache.get('history');
+  var hit = cache.get('history_' + key);
   if (hit) return JSON.parse(hit);
-  var inv = devices_().filter(function (d) { return INVERTER_TYPES.test(d.type); })[0];
+  var inv = devices_(key).filter(function (d) { return INVERTER_TYPES.test(d.type); })[0];
   if (!inv) return null;
   var now = new Date();
   var today = kyivMidnight_(now);
@@ -194,17 +214,17 @@ function history_() {
     prevOff = p[2];
   }
   var res = { series: series, offTodayMin: Math.round(offSec / 60), outagesToday: outages };
-  cache.put('history', JSON.stringify(res), 15 * 60);
+  cache.put('history_' + key, JSON.stringify(res), 15 * 60);
   return res;
 }
 
 // Попередження станції за 24 год. Кеш 15 хв.
-function alerts_() {
+function alerts_(key) {
   var cache = CacheService.getScriptCache();
-  var hit = cache.get('alerts');
+  var hit = cache.get('alerts_' + key);
   if (hit) return JSON.parse(hit);
   var end = Math.floor(Date.now() / 1000);
-  var r = api_('/station/alertList', { stationId: stationId_(), startTimestamp: end - 24 * 3600, endTimestamp: end, page: 1, size: 20 });
+  var r = api_('/station/alertList', { stationId: stationId_(key), startTimestamp: end - 24 * 3600, endTimestamp: end, page: 1, size: 20 });
   var list = firstArray_(r) || [];
   var items = list.slice(0, 5).map(function (a) {
     var text = '', time = null;
@@ -215,42 +235,57 @@ function alerts_() {
     return { text: text || 'Попередження', time: time };
   });
   var res = { count: Number(r.total) || list.length, items: items };
-  cache.put('alerts', JSON.stringify(res), 15 * 60);
+  cache.put('alerts_' + key, JSON.stringify(res), 15 * 60);
   return res;
 }
 
-function latest_() {
+function latest_(key) {
+  key = stKey_(key);
   var cache = CacheService.getScriptCache();
-  var hit = cache.get('latest2');
+  var hit = cache.get('latest3_' + key);
   if (hit) return JSON.parse(hit);
-  var res = { ok: true, errors: [] };
-  res.station = sanitize_(api_('/station/latest', { stationId: stationId_() }));
+  var res = { ok: true, st: key, errors: [] };
+  res.station = sanitize_(api_('/station/latest', { stationId: stationId_(key) }));
   [['details', details_], ['history', history_], ['alerts', alerts_]].forEach(function (x) {
-    try { res[x[0]] = x[1](); } catch (e) { res.errors.push(x[0] + ': ' + String(e.message || e).slice(0, 120)); }
+    try { res[x[0]] = x[1](key); } catch (e) { res.errors.push(x[0] + ': ' + String(e.message || e).slice(0, 120)); }
   });
   res.fetchedAt = new Date().toISOString();
-  cache.put('latest2', JSON.stringify(res), CACHE_SEC);
+  cache.put('latest3_' + key, JSON.stringify(res), CACHE_SEC);
   return res;
 }
 
-function doGet() {
+function doGet(e) {
+  var key = stKey_(e && e.parameter && e.parameter.st);
   var res;
-  try { res = latest_(); }
-  catch (e) { res = { ok: false, error: String(e.message || e).slice(0, 200) }; }
+  try { res = latest_(key); }
+  catch (err) { res = { ok: false, st: key, error: String(err.message || err).slice(0, 200) }; }
   return ContentService.createTextOutput(JSON.stringify(res)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** Перевірка станції води: запустіть вручну (▶ Run). Покаже, яку станцію знайдено і що отримає сайт. */
+function testVoda() {
+  var list = firstArray_(api_('/station/list', { page: 1, size: 20 })) || [];
+  Logger.log('Станції в акаунті:');
+  list.forEach(function (x) { Logger.log('  id=' + x.id + '  ' + x.name); });
+  Logger.log('Опалення: ' + stationId_('opalennia') + ' · Вода: ' + stationId_('voda'));
+  CacheService.getScriptCache().removeAll(['latest3_voda', 'history_voda', 'alerts_voda', 'devices_voda']);
+  var r = latest_('voda');
+  var copy = JSON.parse(JSON.stringify(r));
+  if (copy.history && copy.history.series) copy.history.series = '(' + r.history.series.length + ' точок)';
+  Logger.log(JSON.stringify(copy, null, 2));
 }
 
 /** Перевірка нової версії: що отримає сайт (без кешу). */
 function test3() {
-  CacheService.getScriptCache().removeAll(['latest2', 'history', 'alerts', 'devices']);
-  var r = latest_();
+  CacheService.getScriptCache().removeAll(['latest3_opalennia', 'history_opalennia', 'alerts_opalennia', 'devices_opalennia']);
+  var r = latest_('opalennia');
   var h = r.history;
   if (h && h.series) Logger.log('Історія: точок ' + h.series.length + ', перша ' + JSON.stringify(h.series[0]) + ', остання ' + JSON.stringify(h.series[h.series.length - 1]));
   var copy = JSON.parse(JSON.stringify(r));
   if (copy.history) copy.history.series = '(' + (h.series || []).length + ' точок)';
   Logger.log(JSON.stringify(copy, null, 2));
   var end = Math.floor(Date.now() / 1000);
-  var raw = api_('/station/alertList', { stationId: stationId_(), startTimestamp: end - 7 * 24 * 3600, endTimestamp: end, page: 1, size: 3 });
+  var raw = api_('/station/alertList', { stationId: stationId_('opalennia'), startTimestamp: end - 7 * 24 * 3600, endTimestamp: end, page: 1, size: 3 });
   Logger.log('Сирі попередження за 7 днів: ' + JSON.stringify(raw).slice(0, 1500));
 }
 
@@ -259,16 +294,16 @@ function test() {
   var list = firstArray_(api_('/station/list', { page: 1, size: 20 })) || [];
   Logger.log('Станції в акаунті:');
   list.forEach(function (s) { Logger.log('  id=' + s.id + '  ' + s.name); });
-  Logger.log('Станція для сайту: ' + stationId_());
+  Logger.log('Станція для сайту: ' + stationId_('opalennia'));
   Logger.log('Сирі дані station/latest:');
-  Logger.log(JSON.stringify(api_('/station/latest', { stationId: stationId_() }), null, 2));
+  Logger.log(JSON.stringify(api_('/station/latest', { stationId: stationId_('opalennia') }), null, 2));
   Logger.log('Що побачить сайт:');
-  Logger.log(JSON.stringify(sanitize_(api_('/station/latest', { stationId: stationId_() })), null, 2));
+  Logger.log(JSON.stringify(sanitize_(api_('/station/latest', { stationId: stationId_('opalennia') })), null, 2));
 }
 
 /** Розвідка: які пристрої є на станції і які показники віддає інвертор. Запустіть вручну. */
 function test2() {
-  var st = api_('/station/device', { stationIds: [stationId_()], page: 1, size: 20 });
+  var st = api_('/station/device', { stationIds: [stationId_('opalennia')], page: 1, size: 20 });
   var devs = st.deviceListItems || firstArray_(st) || [];
   Logger.log('Пристрої станції:');
   devs.forEach(function (d) {
