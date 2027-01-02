@@ -142,7 +142,7 @@ function details_(key) {
   var sns = [inv && inv.sn].concat(batts.map(function (b) { return b.sn; })).filter(Boolean).slice(0, 10);
   var lt = api_('/device/latest', { deviceList: sns });
   var out = { battTemp: null, battAlarms: 0, phases: null };
-  var tmin = null, tmax = null;
+  var tmin = null, tmax = null, socs = [], bTime = 0;
   (lt.deviceDataList || []).forEach(function (dd) {
     var m = items_(dd);
     if (inv && String(dd.deviceSn) === inv.sn) {
@@ -156,6 +156,12 @@ function details_(key) {
       var bt = num_(m['Temperature- Battery']);
       if (bt != null && tmin == null) { tmin = tmax = bt; }
     } else {
+      // Заряд із самих батарей (BMS) — запасний варіант, коли хмара не має даних інвертора
+      var bs = num_(m.SOC);
+      if (bs == null) Object.keys(m).some(function (k) { if (/soc/i.test(k)) { bs = num_(m[k]); return bs != null; } return false; });
+      if (bs != null && bs >= 0 && bs <= 100) socs.push(bs);
+      var ct = Number(dd.collectionTime) || 0; if (ct > 1e12) ct = Math.round(ct / 1000);
+      if (ct > bTime) bTime = ct;
       var lo = num_(m.TemperatureCellMin), hi = num_(m.TemperatureCellMax);
       if (lo != null) tmin = (tmin == null || lo < tmin) ? lo : tmin;
       if (hi != null) tmax = (tmax == null || hi > tmax) ? hi : tmax;
@@ -165,6 +171,8 @@ function details_(key) {
     }
   });
   if (tmin != null) out.battTemp = { min: tmin, max: tmax };
+  if (socs.length) out.batt = { soc: Math.round(socs.reduce(function (a, b) { return a + b; }, 0) / socs.length), time: bTime || null };
+  else if (bTime) out.batt = { soc: null, time: bTime };
   return out;
 }
 
@@ -273,6 +281,14 @@ function testVoda() {
   var copy = JSON.parse(JSON.stringify(r));
   if (copy.history && copy.history.series) copy.history.series = '(' + r.history.series.length + ' точок)';
   Logger.log(JSON.stringify(copy, null, 2));
+  // Сирі показники пристроїв станції води (без ключів і токенів) — щоб бачити, що реально приходить
+  var devs = devices_('voda');
+  Logger.log('Пристрої: ' + devs.map(function (d) { return d.type + ' ' + d.sn; }).join(', '));
+  var lt = api_('/device/latest', { deviceList: devs.map(function (d) { return d.sn; }).slice(0, 10) });
+  (lt.deviceDataList || []).forEach(function (dd) {
+    var m = items_(dd);
+    Logger.log('== ' + dd.deviceSn + ' час ' + dd.collectionTime + ': ' + Object.keys(m).filter(function (k) { return /soc|power|volt|curr|temp/i.test(k); }).map(function (k) { return k + '=' + m[k]; }).join('; ').slice(0, 900));
+  });
 }
 
 /** Перевірка нової версії: що отримає сайт (без кешу). */

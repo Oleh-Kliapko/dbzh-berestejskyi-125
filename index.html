@@ -381,6 +381,7 @@
   .facts dd { margin: 0; font-weight: 600; text-align: right; flex: 1 1 55%; min-width: 0; overflow-wrap: anywhere; }
   .st-note a { color: var(--paid); }
   .st-note { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+  .live-grid .na b { font-size: 13px; font-weight: 500; color: var(--muted); }
   .st-tabs { display: flex; gap: 6px; padding: 4px; margin: 0 0 14px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; }
   .st-tab { flex: 1; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; padding: 9px 12px; border-radius: 999px; cursor: pointer; }
   .st-tab.on { background: var(--bg); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
@@ -1644,6 +1645,10 @@
     box.className = 'live';
     // Відповідь має бути саме для цієї станції (стара версія проксі віддавала лише опалення)
     var d = res && res.ok && (res.st || 'opalennia') === ls.id && res.station;
+    // Хмара не має даних інвертора, але батареї (BMS) свої дані передають — показуємо заряд,
+    // а в картках, яким потрібен інвертор, пишемо «поки недоступно»
+    var bm = d && d.batterySOC == null && res.details && res.details.batt;
+    if (bm && bm.soc != null && bm.time && Date.now() - bm.time * 1000 < 20 * 60 * 1000) { renderPartial(res, ls, box, bm); return; }
     if (!d || d.batterySOC == null) {
       // Хмара відповіла, але показників інвертора в ній немає (логер на зв'язку, а дані від інвертора не доходять)
       var noInv = res && res.ok && (res.st || 'opalennia') === ls.id && res.station;
@@ -1777,6 +1782,31 @@
     }
     warns.forEach(function (w) { alBox.appendChild(el('div', 'al-h bad', '⚠ ' + w)); });
     if (alBox.childNodes.length) box.appendChild(alBox);
+  }
+
+  function renderPartial(res, ls, box, bm) {
+    var det = res.details || {}, soc = Math.round(bm.soc);
+    var dt2 = function (sec) { var x = new Date(sec * 1000); return (x.toDateString() === new Date().toDateString() ? 'сьогодні' : ('0' + x.getDate()).slice(-2) + '.' + ('0' + (x.getMonth() + 1)).slice(-2)) + ' о ' + hhmm(x); };
+    box.classList.add('lv-stale');
+    homeLive(ls, 'Заряд ' + soc + '% · частина даних недоступна', 'lv-off', soc, null);
+    var top = el('div', 'live-top');
+    top.appendChild(el('span', 'live-dot'));
+    top.appendChild(el('span', 'live-state', 'Станція працює · частина даних поки недоступна'));
+    box.appendChild(top);
+    box.appendChild(el('div', 'live-upd', 'Заряд — від батарей, на ' + hhmm(new Date(bm.time * 1000)) + '. Дані від інвертора не надходять з ' + (det.invTime ? dt2(Number(det.invTime)) : '—') + '.'));
+    var sw = el('div', 'soc');
+    sw.appendChild(el('b', 'num', soc + '%'));
+    sw.appendChild(el('span', null, 'заряд батарей'));
+    box.appendChild(sw);
+    var bar = el('div', 'soc-bar'); var fill = el('i', soc < 30 ? 'low' : soc < 60 ? 'mid' : null);
+    fill.style.width = Math.max(0, Math.min(100, soc)) + '%'; bar.appendChild(fill); box.appendChild(bar);
+    var g = el('div', 'live-grid num');
+    function cell(t, v, sub, na) { var x = el('div', na ? 'na' : null); x.appendChild(el('small', null, t)); x.appendChild(el('b', null, v)); if (sub) x.appendChild(el('small', null, sub)); g.appendChild(x); }
+    cell('Чи є світло', 'поки недоступно', null, true);
+    cell('Споживання насосів', 'поки недоступно', null, true);
+    cell('Вистачить ще', 'поки недоступно', null, true);
+    if (det.battTemp) { var t = det.battTemp; cell('Температура батарей', (t.min === t.max ? t.min : t.min + '…' + t.max) + ' °C'); }
+    box.appendChild(g);
   }
 
   // ---- Графік: заряд батарей за 24 год, смуги — коли не було світла ----
