@@ -1709,8 +1709,11 @@
       }
     }
     // Скільки до повного заряду (коли є світло): потужність заряду — стала, з налаштувань інвертора (site.js → chargeKw)
-    if (!stale && gridOn && soc < 99 && ls.capacityKwh && ls.chargeKw) {
-      var toFull = (100 - soc) / 100 * ls.capacityKwh / ls.chargeKw;
+    // Станція води: заряд = максимум інвертора мінус те, що беруть насоси (site.js → chargeMaxKw).
+    // Якщо хмара показує фактичний заряд — беремо його.
+    var rateKw = ls.chargeKw || (ls.chargeMaxKw ? (chg > 500 ? chg / 1000 : Math.max(ls.chargeMaxKw - load / 1000, 1)) : 0);
+    if (!stale && gridOn && soc < 99 && ls.capacityKwh && rateKw) {
+      var toFull = (100 - soc) / 100 * ls.capacityKwh / rateKw;
       var fm = Math.max(10, Math.round(toFull * 6) * 10);
       cell('До повного заряду', '≈\u00a0' + durText(fm), 'зарядиться ~ ' + whenText(fm));
     }

@@ -226,7 +226,7 @@ window.SITE_CONTENT = {
 			icon: "💧",
 			title: "ДБЖ насосів водопостачання",
 			live: true, // живі дані з Deye Cloud (DeyeProxy.gs, ?st=voda)
-			// chargeKw — додати, коли буде відома потужність заряду від мережі (із застосунку Deye)
+			chargeMaxKw: 12, // заряд від мережі: до 12 кВт мінус споживання насосів (фактичний — з хмари, якщо є)
 			capacityKwh: 32,
 			minSoc: 10,
 			state: "ok",
