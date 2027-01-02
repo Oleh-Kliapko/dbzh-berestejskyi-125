@@ -381,6 +381,7 @@
   .facts dd { margin: 0; font-weight: 600; text-align: right; flex: 1 1 55%; min-width: 0; overflow-wrap: anywhere; }
   .st-note a { color: var(--paid); }
   .st-note { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+  .bal-sub { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; font-weight: 400; }
   .st-tabs { display: flex; gap: 6px; padding: 4px; margin: 0 0 14px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; }
   .st-tab { flex: 1; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; padding: 9px 12px; border-radius: 999px; cursor: pointer; }
   .st-tab.on { background: var(--bg); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
@@ -610,9 +611,7 @@
         </div>
       </details>
       <div class="bal-row hidden" id="flowRefRow"><span id="flowRefLabel"></span><b id="flowRef"></b></div>
-      <div class="bal-row hidden" id="flowBackRow"><span id="flowBackLabel"></span><b id="flowBack"></b></div>
       <div class="bal-row hidden" id="flowDebtRow"><span id="flowDebtLabel"></span><b id="flowDebt"></b></div>
-      <div class="bal-row hidden" id="flowWaitRow"><span id="flowWaitLabel"></span><b id="flowWait"></b></div>
       <div class="bal-row total"><span id="flowLeftLabel">Залишок коштів</span><b id="flowLeft"></b></div>
     </div>
   </section>
@@ -963,20 +962,20 @@
     projs.forEach(function (pr) { spent += pr.paid; });
     $('flowIn').textContent = money(t.collected);
     $('flowOut').textContent = '− ' + money(spent);
-    var refunded = refundedSum(), refRow = $('flowRefRow');
-    if (refunded) {
-      var rc = data.ballots.refunded.count;
-      $('flowRefLabel').textContent = 'Повернено учасникам' + (rc ? ' (' + apts(rc) + ')' : '');
-      $('flowRef').textContent = '− ' + money(refunded);
+    // Кошти для повернень мешканцям — одним рядком: уже повернено + буде повернуто + частки тих, хто ще не відповів
+    var refunded = refundedSum(), back = refundPending(), wait = surveyWaiting();
+    var retTotal = refunded + back.amount + wait.amount;
+    var retCount = ((data.ballots && data.ballots.refunded && data.ballots.refunded.count) || 0) + back.count + wait.count;
+    if (retTotal) {
+      var rl = $('flowRefLabel'); rl.textContent = 'Кошти для повернень мешканцям' + (retCount ? ' (' + apts(retCount).replace(/ /g, '\u00a0') + ')' : '');
+      var parts = [];
+      if (refunded) parts.push('повернено ' + money(refunded));
+      if (back.amount) parts.push('ще повернути ' + money(back.amount));
+      if (wait.amount) parts.push('чекаємо відповідь ' + money(wait.amount));
+      if (parts.length > 1) rl.appendChild(el('small', 'bal-sub', parts.map(function (x) { return x.replace(/ /g, '\u00a0'); }).join(' · ')));
+      $('flowRef').textContent = '− ' + money(retTotal);
     }
-    refRow.classList.toggle('hidden', !refunded);
-    // Ще не повернено, але за повторним опитуванням повертаємо — віднімаємо одразу
-    var back = refundPending();
-    if (back.amount) {
-      $('flowBackLabel').textContent = 'Буде повернуто' + (back.count ? ' (' + apts(back.count) + ')' : '');
-      $('flowBack').textContent = '− ' + money(back.amount);
-    }
-    $('flowBackRow').classList.toggle('hidden', !back.amount);
+    $('flowRefRow').classList.toggle('hidden', !retTotal);
     // Борг за вже встановлене обладнання (оплачено частково) — теж віднімаємо
     var debt = 0, debtWho = [];
     projs.forEach(function (pr) { if (pr.paid > 0 && pr.cost > pr.paid) { debt += pr.cost - pr.paid; debtWho.push(pr.cfg.title); } });
@@ -985,13 +984,6 @@
       $('flowDebt').textContent = '− ' + money(debt);
     }
     $('flowDebtRow').classList.toggle('hidden', !debt);
-    // Частки тих, хто ще не відповів, — не наші, доки не визначаться
-    var wait = surveyWaiting();
-    if (wait.amount) {
-      $('flowWaitLabel').textContent = 'Частки тих, хто ще не відповів' + (wait.count ? ' (' + apts(wait.count) + ')' : '');
-      $('flowWait').textContent = '− ' + money(wait.amount);
-    }
-    $('flowWaitRow').classList.toggle('hidden', !wait.amount);
     var left = t.collected - spent - refunded - back.amount - debt - wait.amount;
     $('flowLeftLabel').textContent = left < 0 ? 'Бракує коштів' : 'Резерв будинку (вільний залишок)';
     $('flowLeft').textContent = (left < 0 ? '− ' : '') + money(Math.abs(left));
