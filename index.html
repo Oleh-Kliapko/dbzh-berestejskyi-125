@@ -1651,6 +1651,17 @@
       box.appendChild(el('div', 'live-off', noInv
         ? 'Живі дані тимчасово недоступні: хмара Deye зараз не отримує показників від інвертора. Станція при цьому працює як звичайно.'
         : 'Живі дані тимчасово недоступні — хмара Deye не відповідає. Станція при цьому працює як звичайно.'));
+      if (noInv) {
+        // Що відомо напевно: коли логер востаннє виходив на зв'язок і коли прийшли останні дані від інвертора
+        var dt2 = function (sec) { var x = new Date(sec * 1000); return (x.toDateString() === new Date().toDateString() ? 'сьогодні' : ('0' + x.getDate()).slice(-2) + '.' + ('0' + (x.getMonth() + 1)).slice(-2)) + ' о ' + hhmm(x); };
+        var lg = Number(res.station.lastUpdateTime) || 0, it = Number((res.details || {}).invTime) || 0;
+        var info = el('div', 'live-grid num');
+        [['Логер', lg ? 'на зв’язку' : '—', lg ? 'останній сигнал ' + dt2(lg) : null],
+         ['Дані від інвертора', it ? 'не надходять' : '—', it ? 'останні ' + dt2(it) : null]].forEach(function (c) {
+          var x = el('div'); x.appendChild(el('small', null, c[0])); x.appendChild(el('b', null, c[1])); if (c[2]) x.appendChild(el('small', null, c[2])); info.appendChild(x);
+        });
+        box.appendChild(info);
+      }
       return;
     }
     var det = res.details || {}, hist = res.history || null, al = res.alerts || null;
