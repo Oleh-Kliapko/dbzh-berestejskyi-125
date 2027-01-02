@@ -381,7 +381,6 @@
   .facts dd { margin: 0; font-weight: 600; text-align: right; flex: 1 1 55%; min-width: 0; overflow-wrap: anywhere; }
   .st-note a { color: var(--paid); }
   .st-note { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
-  .bal-sub { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; font-weight: 400; }
   .st-tabs { display: flex; gap: 6px; padding: 4px; margin: 0 0 14px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; }
   .st-tab { flex: 1; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; padding: 9px 12px; border-radius: 999px; cursor: pointer; }
   .st-tab.on { background: var(--bg); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
@@ -967,12 +966,7 @@
     var retTotal = refunded + back.amount + wait.amount;
     var retCount = ((data.ballots && data.ballots.refunded && data.ballots.refunded.count) || 0) + back.count + wait.count;
     if (retTotal) {
-      var rl = $('flowRefLabel'); rl.textContent = 'Кошти для повернень мешканцям' + (retCount ? ' (' + apts(retCount).replace(/ /g, '\u00a0') + ')' : '');
-      var parts = [];
-      if (refunded) parts.push('повернено ' + money(refunded));
-      if (back.amount) parts.push('ще повернути ' + money(back.amount));
-      if (wait.amount) parts.push('чекаємо відповідь ' + money(wait.amount));
-      if (parts.length > 1) rl.appendChild(el('small', 'bal-sub', parts.map(function (x) { return x.replace(/ /g, '\u00a0'); }).join(' · ')));
+      $('flowRefLabel').textContent = 'Кошти для повернень мешканцям' + (retCount ? ' (' + apts(retCount).replace(/ /g, '\u00a0') + ')' : '');
       $('flowRef').textContent = '− ' + money(retTotal);
     }
     $('flowRefRow').classList.toggle('hidden', !retTotal);
